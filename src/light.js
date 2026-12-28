@@ -1,43 +1,33 @@
 import * as T from 'three';
 import {followSun} from './light-grid.js';
 import {writeBlocker,readBlocker} from './penumbra.js';
-import {physicallyBased,loadRelief} from './surface.js';
-import {closeSurface,loadCloseup} from './closeup.js';
+import {physicallyBased} from './surface.js';
+import {closeSurface} from './closeup.js';
 import {loadLighting,radiance} from './irradiance.js';
 import {DistantShadow} from './distant-shadow.js';
 import { file,clamp,unpack } from './geo.js';
+import {loadSheets} from './texture-loader.js';
 
 export async function getImage(path,compact=false){
   const img=new Image();img.src=await file((compact?'art/compact/':'art/')+path+'.webp');
   await img.decode();return img
 }
-export async function loadPalette(compact=false,afternoon=false){
+export async function loadPalette(compact=false,afternoon=false,worker=null){
   const side=compact?256:512;
-  const ims=await Promise.all(['materials','objects','plants','natural',afternoon?'afternoon':'daylight','canopy','relief','close','close-maps','perennials'].map(key=>getImage(key,compact)));
-  const d=new Uint8Array(76*side*side*4),c=document.createElement('canvas');
-  c.width=c.height=side;
-  const ctx=c.getContext('2d',{willReadFrequently:true});
-  ctx.setTransform(1,0,0,-1,0,side);
-  for(let i=0;i<76;i++){
-    ctx.clearRect(0,0,side,side);
-    const j=i<16?i:i<32?i%8:i<52?i-32:i<72?i-52:i-72,cols=i<72?4:2;
-    ctx.drawImage(ims[i<16?0:i<24?1:i<32?2:i<52?3:i<72?5:9],(j%cols)*side,Math.floor(j/cols)*side,side,side,0,0,side,side);
-    const data=ctx.getImageData(0,0,side,side).data;
-    // Keep the fall colour when a mip footprint spans both leaf and sky.
-    if(i>=48||(i>=32&&i<=35)||(i>=40&&i<=43)){
-      for(let j=0;j<data.length;j+=4){
-        const a=data[j+3]/255;
-        data[j]*=a;data[j+1]*=a;data[j+2]*=a
-      }
-    }
-    d.set(data,i*side*side*4);
+  const [{pixels,relief,close,threaded},sky]=await Promise.all([
+    loadSheets(compact,worker),getImage(afternoon?'afternoon':'daylight',compact)
+  ]);
+  function layers(bytes,width,depth){
+    const t=new T.DataArrayTexture(bytes,width,width,depth);
+    t.wrapS=t.wrapT=T.RepeatWrapping;
+    t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
+    t.anisotropy=4;t.generateMipmaps=true;t.needsUpdate=true;
+    return t
   }
-  const palette=new T.DataArrayTexture(d,side,side,76);
-  palette.wrapS=palette.wrapT=T.RepeatWrapping;
-  palette.magFilter=T.LinearFilter;palette.minFilter=T.LinearMipmapLinearFilter;
-  palette.anisotropy=4;palette.generateMipmaps=true;palette.needsUpdate=true;
-  const skies=new T.Texture(ims[4]);skies.wrapS=T.RepeatWrapping;skies.needsUpdate=true;
-  palette.userData={compact,afternoon,skies,reliefMap:loadRelief(ims[6],ctx,ims[8]),closeTex:loadCloseup(ims[7])};
+  const palette=layers(pixels,side,76);
+  const skies=new T.Texture(sky);skies.wrapS=T.RepeatWrapping;skies.needsUpdate=true;
+  palette.userData={compact,afternoon,skies,threaded,
+    reliefMap:layers(relief,side,24),closeTex:layers(close,side*2,8)};
   return palette
 }
 

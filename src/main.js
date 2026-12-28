@@ -8,6 +8,8 @@ import {Friends} from './room-ui.js';
 import {Runtime} from './runtime.js';
 import {Outdoors} from './audio.js';
 import {travelSpeed} from './travel-speeds.js';
+import {isAfloat} from './sailing-rules.js';
+import {SailingPanel} from './sailing-panel.js';
 import {Guide} from './guide.js';
 import {Atlas} from './atlas.js';
 import {resolveDestination} from './destinations.js';
@@ -39,7 +41,7 @@ const settings={
   quality:requestQuality.get(link.get('quality'))??savedQuality
 };
 let origin=resolveDestination(link.get('start'))||resolveDestination(stored.origin)||PLACES[0];
-const MODES=['walk','bike','recumbent','kayak'];
+const MODES=['walk','bike','recumbent','kayak','sail'];
 const isWheeled=m=>m==='bike'||m==='recumbent';
 const initialMode=MODES.includes(link.get('mode'))?link.get('mode'):stored.mode;
 const state={
@@ -54,7 +56,7 @@ function persist(){
   }catch{/* exploration works even with site storage disabled */}
 }
 let view='title',panelName='',previous='',area=origin.name;
-let game,player,atlas,guide,friends,booting,problem,zoom=1,showed=false,zoomDirty=false;
+let game,player,atlas,guide,friends,helm,booting,problem,zoom=1,showed=false,zoomDirty=false;
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
 const active=()=>view==='game'||view==='photo';
 const flash=$('#toast'),hint=$('#hint');
@@ -73,7 +75,10 @@ function activity(){
 function firstWalk(){
   if(showed)return;
   showed=true;
-  hint.innerHTML=isTouch?'Drag the stick to move · Swipe to look':
+  hint.innerHTML=state.mode==='sail'?
+    isTouch?'Set sail · Drag the stick to steer · Swipe to look':
+      '<span><kbd>W</kbd> Set sail</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>C</kbd> View</span>':
+    isTouch?'Drag the stick to move · Swipe to look':
     '<span><kbd>WASD</kbd> Move</span><span>'+icon('MousePointer2',16)+' Drag to look</span><span><kbd>H</kbd> Controls</span>';
   hint.classList.add('visible');
   hintTimer=setTimeout(hintOff,7400)
@@ -88,18 +93,21 @@ function mode(to){
   if(prev!==to){
     state.mode=to;
     if(player&&active()){
-      if(to==='kayak'||prev==='kayak'){
+      if(isAfloat(to)||isAfloat(prev)){
         game.optics.temporal.reset();game.optics.rays.reset()
       }
-      if(to==='kayak'){
+      if(isAfloat(to)){
         cancelGuide();
-        if(player.launchWater())toast('Launched onto Lake Mendota',2600,'Waves');
+        if(isAfloat(prev)){player.stop();state.speed=0}
+        if(to==='kayak'&&prev==='sail'){player.eye=.86;state.pitch=-5}
+        if(player.launchWater())toast(to==='sail'?'Ready to sail · Lake Mendota':'Launched onto Lake Mendota',2600,'Waves');
         if(state.target)atlas.routeTo(state.target,state);
         game.force=true
       }else{
-        if(prev==='kayak'){
+        if(isAfloat(prev)){
           cancelGuide();
           player.landShore();
+          if(prev==='sail')state.pitch=Math.max(-16,Math.min(9,state.pitch));
           game.force=true
         }
         const front=player.forward;
@@ -113,8 +121,10 @@ function mode(to){
     persist()
   }
   for(const m of MODES)for(const b of all(`[data-do="${m}"]`))b.setAttribute('aria-pressed',String(m===to));
-  $('#speed').hidden=to==='walk';
-  hud.classList.toggle('bike',wheeled||to==='kayak');
+  $('#speed').hidden=to==='walk'||to==='sail';
+  hud.classList.toggle('bike',wheeled||isAfloat(to));
+  hud.classList.toggle('sail',to==='sail');
+  if(to==='sail'&&active())helm?.update();
   hud.classList.toggle('kayak',to==='kayak')
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
@@ -157,6 +167,8 @@ async function prepare(){
         travel:destination=>{mode(destination.mode);return travel(destination)}
       });
       guide=new Guide(player,atlas);
+      helm=new SailingPanel({hud,player,guide,game,activity,active,
+        focus:()=>canvas.focus({preventScroll:true}),dock:()=>mode('walk')});
       $('#map-thumb').prepend(atlas.mini);
       enableLook(canvas,player,{
         active,photo:()=>zoom,activity,
@@ -253,7 +265,7 @@ function target(p){
 function areaName(nearest,distance){
   if(distance<Math.max(39,nearest.radius*1.51))return nearest.name;
   const {x,z}=state,w=game.world;
-  if(state.mode==='kayak'||w.deck(x,z))return 'Lake Mendota';
+  if(isAfloat(state.mode)||w.deck(x,z))return 'Lake Mendota';
   let best=24,name='';
   for(const r of w.roadsGrid.get(x,z)){
     if(!r[3]||r[0]===7)continue;
@@ -280,18 +292,20 @@ function telemetry(start=false){
         if(first&&visited.size===PLACES.length)toast('All '+visited.size+' landmarks explored!',5400,'Trophy');
         else toast((first?'Discovered · ':'Arrived · ')+p.name,3500,first?p.icon:'Check')
       }
-      if(state.target===p)target(null)
+      if(state.target===p&&!isAfloat(state.mode))target(null)
     }
   }
   const name=areaName(nearest,best);
   if(area!==name||start){area=name;$('#area').textContent=name}
   $('#visited').textContent=visited.size+' / '+PLACES.length+' visited';
-  $('#ribbon').style.transform='translateX('+(-2.4*state.yaw)+'px)';
+  const bearing=state.mode==='sail'?player.sail.viewYaw:state.yaw;
+  $('#ribbon').style.transform='translateX('+(-2.4*bearing)+'px)';
   $('#speed b').textContent=(state.speed*2.23694).toFixed(state.speed<4?1:0);
+  if(state.mode==='sail')helm.update();
   let nav=atlas.draw(state);
   if(nav?.landfall&&!guide.active){
     target(null);nav=null;
-    toast('Reached the shore · Switch to Walk or Bike to continue',3700,'Waves')
+    toast(state.mode==='sail'?'Reached the landing · Dock to step ashore':'Reached the shore · Switch to Walk or Bike to continue',3700,'Waves')
   }else if(nav?.arrived&&!guide.active){
     const p=state.target;
     target(null);nav=null;
@@ -299,13 +313,14 @@ function telemetry(start=false){
   }
   $('#nav').hidden=!nav;
   if(nav){
-    $('#turn').style.transform='rotate('+(nav.bearing-state.yaw)+'deg)';
+    $('#turn').style.transform='rotate('+(nav.bearing-bearing)+'deg)';
     $('#nav-info').textContent=(nav.water?'Shore near ':'')+state.target.name+' · '+(nav.distance>1000?(nav.distance/1000).toFixed(1)+' km':Math.ceil(nav.distance)+' m')
   }
-  audio.update(state)
+  audio.update(state,player.sail)
 }
 function physics(now){
   if(!active())return;
+  if(view==='photo'&&state.mode==='sail'&&!player.keys.size&&!player.goal){lastTick=now;return}
   const dt=Math.min(.38,(now-lastTick)/1000);
   if(dt>.0003){
     if(guide.active){
@@ -324,22 +339,30 @@ function update(){
   const now=performance.now(),ms=now-lastDraw;
   physics(now);
   if(now-lastInfo>65){
-    if(view==='game')telemetry();else audio.update(state);
+    if(view==='game')telemetry();else audio.update(state,player.sail);
     lastInfo=now
   }
   // Environment and reflection changes must be visible on the first frame
   // on resume, even if the idle renderer is currently throttled.
+  const still=game.software&&view==='game'&&!game.force&&!zoomDirty&&game.handling<=0&&!player.keys.size&&!player.goal&&player.speed<.02;
+  if(game.frames&&!game.frames.ready(now,still)){
+    queued=requestAnimationFrame(update);
+    return
+  }
   if(view==='photo'){
     const rayChanged=photoSession.field!==game.rays.generation;
-    const mode=photoSession.next(now,state,player.eye,game.force||zoomDirty||rayChanged,game.software);
+    const pose=state.mode==='sail'?{...state,yaw:state.yaw+player.sail.look}:state;
+    const mode=photoSession.next(now,pose,player.eye,game.force||zoomDirty||rayChanged,game.software);
     photoSession.field=game.rays.generation;
     if(mode){
       lastDraw=now;zoomDirty=false;
-      game.render(0,{...mode,zoom})
+      game.render(0,{...mode,zoom});
+      game.frames?.submit(now)
     }
-  }else if(game.force||zoomDirty||ms>=((game.software&&game.handling<=0&&!player.keys.size&&!player.goal&&player.speed<.02)?136:9)){
+  }else if(game.force||zoomDirty||ms>=(still?136:9)){
     lastDraw=now;zoomDirty=false;
     game.render(Math.min(ms*.001,.48));
+    game.frames?.submit(now);
     atlas.projectLabels(game.camera,state,true)
   }
   queued=requestAnimationFrame(update)
@@ -399,6 +422,7 @@ function changeFocus(){
 function setZoom(value){
   zoomDirty=zoomDirty||zoom!==Number(value);
   zoom=Math.max(1,Math.min(Number($('#zoom').max),Number(value)));
+  if(state.mode==='sail')player.sail.lens(zoom);
   $('#zoom').value=zoom;$('#camera-bar output').textContent=zoom.toFixed(1)+'×'
 }
 async function save(){
@@ -461,7 +485,7 @@ function dispatch(what){
     case 'close':dismiss(false,true);break;
     case 'sound':audio.toggle();sound();persist();break;
     case 'full':full();break;
-    case 'walk':case 'bike':case 'recumbent':case 'kayak':mode(what);break;
+    case 'walk':case 'bike':case 'recumbent':case 'kayak':case 'sail':mode(what);break;
     case 'map':openMap();break;
     case 'photo':photo();break;
     case 'focus':changeFocus();break;
@@ -516,12 +540,14 @@ window.addEventListener('keydown',e=>{
   }
   if(e.target instanceof HTMLInputElement&&key!=='Escape'&&key!=='KeyP'&&key!=='Enter')return;
   if((key==='Enter'||key==='Space')&&e.target.closest('button'))return;
-  if(active()&&motionKeys.has(key)){
+  const sailing=active()&&state.mode==='sail';
+  if(active()&&(motionKeys.has(key)||sailing&&(key==='KeyZ'||key==='KeyX'))){
     e.preventDefault();
     if(!e.repeat){physics(performance.now());player.keys.add(key);activity()}
     return
   }
   if(e.repeat)return;
+  if(sailing&&(view==='game'||key==='KeyC')&&helm.key(key)){e.preventDefault();return}
   if(key==='KeyF')return dispatch('full');
   if(key==='Escape'){
     e.preventDefault();
@@ -531,12 +557,13 @@ window.addEventListener('keydown',e=>{
   if(key==='KeyP'&&active())return photo();
   if(view==='photo'){if(key==='Enter')save();if(key==='KeyL')changeFocus();return}
   if(key==='KeyH'||e.key==='?')return popup('help');
-  if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='Digit4'||key==='KeyB'){
+  if(key==='Digit1'||key==='Digit2'||key==='Digit3'||key==='Digit4'||key==='Digit5'||key==='KeyB'){
     hintOff();
     if(key==='Digit1')mode('walk');
     else if(key==='Digit2')mode('bike');
     else if(key==='Digit3')mode('recumbent');
     else if(key==='Digit4')mode('kayak');
+    else if(key==='Digit5')mode('sail');
     else mode(MODES[(MODES.indexOf(state.mode)+1)%MODES.length]);
     return
   }

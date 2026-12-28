@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {readCampus,unpack,clamp} from './geo.js';
 import {loadPalette,Light} from './light.js';
-import {initPlants,Drift} from './foliage.js';
+import {initPlants,plantImages,Drift} from './foliage.js';
+import textureURL from './texture-worker.js?worker&url';
 import {exposureAt} from './irradiance.js';
 import {Weather} from './weather.js';
 import {WorldStream} from './stream.js';
@@ -23,7 +24,11 @@ import {Optics} from './optics.js';
 import {Bicycle} from './bicycle.js';
 import {Recumbent} from './recumbent.js';
 import {Kayak} from './kayak.js';
+import {isAfloat} from './sailing-rules.js';
+import {updateSailing} from './sailing-scene.js';
+import {SailingBoat} from './sailing-boat.js';
 import {Player} from './player.js';
+import {FrameGate} from './frame-gate.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
 const label=gl=>{
@@ -48,6 +53,7 @@ export class Runtime{
     const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
     if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
     this.software=this.software||/swiftshader|llvmpipe|software rasterizer/i.test(label(ctx));
+    this.frames=this.software?new FrameGate(ctx):null;
     this.renderer=new T.WebGLRenderer({canvas,context:ctx});
     this.renderer.info.autoReset=false;
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
@@ -60,9 +66,10 @@ export class Runtime{
     const ram=navigator.deviceMemory||4;
     const compact=this.compact=phone&&(ram<=4||this.software)||(ram<=2&&this.q===0);
     const afternoon=!!this.settings.afternoon;
-    const [world,palette,florets,bounce,visitors]=await Promise.all([
-      readCampus(),loadPalette(compact,afternoon),woodlandAssets(compact),
-      unpack(afternoon?'afternoon':'light'),loadVisitors(compact)
+    const useWorker=new URLSearchParams(location.search).get('textures')!=='sync';
+    const [world,palette,florets,bounce,visitors,plants]=await Promise.all([
+      readCampus(),loadPalette(compact,afternoon,useWorker?textureURL:null),woodlandAssets(compact),
+      unpack(afternoon?'afternoon':'light'),loadVisitors(compact),plantImages(compact,afternoon)
     ]);
     this.world=world;this.audio.world=world;world.texturedShore=true;
     if(this.settings.summerPiers)world.setPiers(true);
@@ -73,7 +80,7 @@ export class Runtime{
       palette.anisotropy=2;palette.userData.reliefMap.anisotropy=1;
       palette.userData.closeTex.anisotropy=2;florets.texture.anisotropy=1
     }
-    await initPlants(light);
+    await initPlants(light,true,plants);
     this.rays=new RayWorld(this);
     this.optics=new Optics(this.renderer,light.sun,this.software,compact,light);
     this.weather=new Weather(this.scene,world,light);
@@ -83,6 +90,7 @@ export class Runtime{
     this.stream=new WorldStream(this.scene,world,light,this.q,threaded?new DistrictQueue(world,districtURL):null);
     this.lake=new Lake(this.scene,world,light);
     this.world.moorings=this.lake.moored;
+    this.world.sailFleet=this.lake.fleet;
     this.wildlife=new Wildlife(this.scene,world,light);
     this.life=new CampusLife(this.scene,world,light);
     this.leaves=new Drift(this.scene,world,light);
@@ -99,6 +107,9 @@ export class Runtime{
     this.ready=true;
     return this
   }
+  createFriendBoat(visitor){
+    return new SailingBoat(this.scene,this.light,{remote:true,visitor})
+  }
   async setAfternoon(enabled){
     await this.light.setAfternoon(!!enabled);
     this.optics.temporal.reset();this.optics.rays.reset();
@@ -112,9 +123,10 @@ export class Runtime{
     this.world.setPiers(show);
     this.lake=new Lake(this.scene,this.world,this.light);
     this.world.moorings=this.lake.moored;
+    this.world.sailFleet=this.lake.fleet;
     this.optics.temporal.reset();this.optics.rays.reset();
-    if(this.ready&&this.state.mode==='kayak'){
-      this.player.launchWater()
+    if(this.ready&&isAfloat(this.state.mode)){
+      this.player.launchWater(true)
     }else if(this.ready&&this.world.floor(x,z)<.14){
       this.player.relocate({x:49.2,z:6.67,yaw:330,pitch:-12})
     }
@@ -147,7 +159,8 @@ export class Runtime{
     this.size(0,false,false,true);
     this.player.camera(this.camera,this.settings.reduce);
     await this.stream.prime(this.state.x,this.state.z,this.camera,progress);
-    this.render(0,{force:true,primed:true})
+    this.render(0,{force:true,primed:true});
+    this.frames?.submit()
   }
   // Adjust pixel count under load while keeping the interface at native resolution.
   size(dt,photo,save,force){
@@ -204,8 +217,12 @@ export class Runtime{
     const curbs=this.roads.update(x,z,q);
     const bridge=this.bridge.update(x,z,q);
     const changed=this.stream.step(x,z,settle||(force&&!primed),camera);
+    // Sailing uses the world camera. Never draw an outgoing cockpit
+    // overlay across the dinghy, even on an immediate B-key switch.
+    if(this.state.mode==='sail')this.kayak.raising=this.recumbent.raising=this.bike.raising=0;
     const showBoat=this.kayak.preparePose(camera,player,dt,photo,this.settings.reduce);
     this.weather.wake.update(this.kayak,this.time,this.settings.reduce);
+    updateSailing(this,this.settings.reduce||photo);
     if(this.friends?.room)this.friends.frame(camera,dt,this.time,q,photo);
     this.rays.update();
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);

@@ -1,4 +1,5 @@
 import {file,closest,clamp,dist} from './geo.js';
+import {isAfloat} from './sailing-rules.js';
 
 /** Coordinate-based environmental mix. No audio context is opened until a gesture. */
 export class Outdoors {
@@ -6,6 +7,7 @@ export class Outdoors {
     this.world=world;this.enabled=enabled;
     this.buffers={};this.tracks={};this.prev=-1;this.bankDist=0;
     this.px=Infinity;this.pz=Infinity;this.zone='title';
+    this.layers=new Map();
   }
   async init(){
     if(!this.enabled||!window.AudioContext)return;
@@ -34,7 +36,8 @@ export class Outdoors {
     const t=this.ctx.currentTime;
     this.mix.gain.setTargetAtTime(!this.enabled||document.hidden?0:this.zone==='game'?.87:this.zone==='title'?.47:.22,t,.11);
     this.tracks.grove?.gain.setTargetAtTime(.61,t,.55);
-    if(this.zone!=='game'){
+    if(this.zone!=='game'||!this.enabled||document.hidden){
+      for(const key of this.layers.keys())this.layer(key,0);
       this.tracks.bike?.gain.setTargetAtTime(0,t,.094);
       this.tracks.lake?.gain.setTargetAtTime(.25,t,.51);
     }
@@ -59,16 +62,64 @@ export class Outdoors {
     this.play('steps',fast?.258:.167,(.892+Math.random()*.18)*(fast?1.118:1),index*.48,.48)
   }
   ring(){this.play('bell',.248,1)}
-  update(s){
+  // Fetch activity sounds on first use. Keep a decoded buffer for the
+  // next visit. Silent layers do no audio processing after a short fade.
+  layer(name,level,rate=1){
+    const a=this.ctx;
+    if(!a)return;
+    let track=this.layers.get(name);
+    if(!track){
+      if(!level||!this.enabled)return;
+      track={};
+      this.layers.set(name,track);
+      file('sound/'+name+'.mp3').then(url=>fetch(url)).then(r=>{
+        if(!r.ok)throw Error('No sound file');
+        return r.arrayBuffer()
+      }).then(raw=>a.decodeAudioData(raw)).then(buffer=>{
+        track.buffer=buffer;
+        if(this.enabled&&this.zone==='game'&&!document.hidden)this.layer(name,track.level,track.rate)
+      }).catch(()=>{track.unavailable=true})
+    }
+    track.level=level;track.rate=rate;
+    if(!track.buffer)return;
+    const now=a.currentTime;
+    if(!level){
+      if(!track.source||track.timer)return;
+      track.gain.gain.setTargetAtTime(0,now,.088);
+      track.timer=setTimeout(()=>{
+        track.timer=0;
+        track.source.stop();track.source.disconnect();track.gain.disconnect();
+        track.source=track.gain=null
+      },1140);
+      return
+    }
+    if(track.timer){clearTimeout(track.timer);track.timer=0}
+    if(!track.source){
+      const source=track.source=a.createBufferSource();
+      const gain=track.gain=a.createGain();
+      gain.gain.value=0;
+      source.buffer=track.buffer;source.loop=true;
+      source.connect(gain);gain.connect(this.mix);
+      source.start(0,(now*.93)%track.buffer.duration)
+    }
+    track.gain.gain.setTargetAtTime(level,now,.127);
+    track.source.playbackRate.setTargetAtTime(rate,now,.19)
+  }
+  update(s,rig){
     if(!this.ctx||this.zone!=='game'||!this.enabled)return;
+    const sailing=s.mode==='sail',power=clamp(s.speed/4.15);
+    this.layer('dinghy',sailing?.054+.6*power:0,.83+.32*power);
+    // A slack main snaps in a tack. Once filled, cloth noise falls
+    // away while the bow wave grows with speed.
+    this.layer('luff',sailing?.065+.71*(1-clamp(rig?.load||0))**2:0,.91+.19*power);
     if(dist(this.px,this.pz,s.x,s.z)>3){
       this.bankDist=closest(this.world.water[0][0],s.x,s.z,true).dist;
       this.px=s.x;this.pz=s.z;
     }
     let water=clamp(1-this.bankDist/89)**2;
-    if(this.world.deck(s.x,s.z)||s.mode==='kayak')water=1;
+    if(this.world.deck(s.x,s.z)||isAfloat(s.mode))water=1;
     const t=this.ctx.currentTime;
-    this.tracks.lake?.gain.setTargetAtTime(water*(s.mode==='kayak'?.85:.673),t,.63);
+    this.tracks.lake?.gain.setTargetAtTime(water*(s.mode==='sail'?.759+.197*clamp(s.speed/4):s.mode==='kayak'?.85:.673),t,.63);
     if(this.tracks.bike){
       const wheeled=s.mode==='bike'||s.mode==='recumbent';
       const maxSpeed=s.mode==='recumbent'?26.82:9;

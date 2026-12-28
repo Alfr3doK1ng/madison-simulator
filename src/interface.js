@@ -38,6 +38,29 @@ export function decorate(){
 
 const key=(...keys)=>keys.map(k=>`<kbd>${k}</kbd>`).join('');
 const line=(label,text)=>`<div><span>${label}</span><div>${text}</div></div>`;
+function sailingHelp(touch){
+  const keys=touch?`
+    ${line('Start or stop','Tap Set sail or Stop')}
+    ${line('Steer','Drag the stick left or right')}
+    ${line('Change tack','Tap Tack')}
+    ${line('Trim the sail','Slide the sheet control')}
+    ${line('Restore automatic trim','Tap Auto')}
+    ${line('Change camera','Tap View')}`:`
+    ${line('Set sail / stop',key('W')+' / '+key('S','Space'))}
+    ${line('Turn the boat',key('A','D')+' or '+key('Q','E'))}
+    ${line('Tack through the wind',key('T'))}
+    ${line('Sheet in / ease out',key('Z')+' / '+key('X'))}
+    ${line('Restore automatic trim',key('R'))}
+    ${line('Lean out to balance','Hold '+key('Shift'))}
+    ${line('Helm / chase view',key('C'))}`;
+  return `<details class="sailing-help" ${$('#hud')?.classList.contains('sail')?'open':''}>
+    <summary>Sailing on Lake Mendota</summary>
+    <p>The boat keeps sailing after you let go. The gold arrow points into the wind. Keep the bow outside the red sector or tack to sail upwind.</p>
+    <div class="control-list">${keys}</div>
+    <p class="note">Auto sets the sail angle. For manual trim, aim for the white marker. Tap the lake to steer to a point, or drag to look around. For a close-up, use View, zoom in with Photo and drag to frame your shot.</p>
+    <p class="note">In shallow water the centerboard lifts and the boat slows. The depth reading is an estimate based on a 1981 chart. Dock appears near a safe landing.</p>
+  </details>`
+}
 function controls(touch){
   const content=touch?`
     ${line('Move or steer','Drag the left stick')}
@@ -56,7 +79,7 @@ function controls(touch){
     ${line('Walk or ride to a point','Click the ground')}
     ${line('Free look','Double-click · Esc to release')}
     ${line('Move faster','Hold '+key('Shift'))}
-    ${line('Switch travel mode',key('1','2','3','4')+' or '+key('B'))}
+    ${line('Switch travel mode',key('1','2','3','4','5')+' or '+key('B'))}
     ${line('Brake / bike bell',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
@@ -65,8 +88,8 @@ function controls(touch){
   return `<div class="tabs" role="group" aria-label="Input method">
     <button data-do="keyboard" aria-pressed="${!touch}">${icon('Keyboard')}Keyboard</button>
     <button data-do="touch" aria-pressed="${touch}">${icon('Smartphone',18)}Touch</button>
-  </div><div class="control-list">${content}</div>
-  <p class="note">Visit all ${PLACES.length} landmarks at your own pace. Set a route on the map, then choose Follow to walk or ride automatically. Your discoveries are saved in this browser.</p>`
+  </div>${sailingHelp(touch)}<div class="control-list">${content}</div>
+  <p class="note">Visit all ${PLACES.length} landmarks at your own pace. Set a route on the map, then choose Follow to travel automatically. Your discoveries are saved in this browser.</p>`
 }
 function optionRow(name,sub,action,enabled){
   return `<button class="option" data-do="${action}" role="switch" aria-checked="${enabled}"><span>${name}<small>${sub}</small></span><i></i></button>`

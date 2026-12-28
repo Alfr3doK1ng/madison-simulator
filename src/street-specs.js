@@ -12,6 +12,7 @@ import {ENAMEL,CUT_STONE,PAINTED_SASH,IRON_SASH,STREET_BRICK,PANELS,SIDING,GRANI
 import {offset,course,lettering,entrance} from './street-kit.js';
 import {face} from './landmark-corridor-kit.js';
 import {houseSpec,lot} from './street-house.js';
+import {towers} from './street-towers.js';
 import {henryApartments} from './henry-apartments.js';
 import {henryShops} from './henry-shops.js';
 
@@ -442,8 +443,7 @@ export const streetSpecs=new Map(Object.entries({
   102291502:{ // The Eleanor
     zones:[{h:4.1,type:'shop',wall:[B,0x54372e],shops:[shops.black,shops.plain,shops.blue],belt:0xd8cab0},{wall:[B,0x86483a],sash:W,sill:0xd2c3a5,bays:[bay(3.8,2.2,1.7,.75,{c:3}),bay(3,1.2,1.7,.75)]}],crown:{type:'cornice',tint:0xddd1ba,d:.55}},
   733711345:{zones:[{h:3.1,wall:[B,0x8e4a3a],bays:[bay(4,1.8,.9,1.3)],belt:0xd8c49b},{wall:[S,0xdbc79c],sash:W,bays:[bay(3.7,2.2,1.4,.9,{c:3})]}],crown:{type:'coping',tint:0xcdb88d}},
-}).map(([id,spec])=>[Number(id),spec]));
-for(const [id,spec] of [...henryApartments,...henryShops])streetSpecs.set(id,spec);
+}).map(([id,spec])=>[Number(id),spec]).concat(towers,[...henryApartments],[...henryShops]));
 
 /* ---- Everything without a clear photograph ------------------------------
  * These recipes summarise what the surveyed streets have in common. They

@@ -5,8 +5,12 @@ import {animateStudent,reachTarget,shoulderPoint} from './people.js';
 import {Vehicles,pedals,spindle,crankHeight} from './room-vehicles.js';
 import {Batch} from './mesh.js';
 import {bridgeFloor} from './park-bridge.js';
+import {visitorFor} from './life-visitor.js';
 
 const styles=[3,7,16,21],sideNames=[['l',-1],['r',1]];
+export function crewMember(light,seat){
+  return visitorFor(light,{style:styles[seat]??styles[0]})?.id||'f09'
+}
 const V=T.Vector3;
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const breath=actor=>actor.u.motion.value.y;
@@ -105,7 +109,7 @@ class Cast{
     this.rod.position.copy(grip).applyMatrix4(actor.mesh.matrix);
     this.rod.quaternion.setFromUnitVectors(new V(0,0,1),dir.applyQuaternion(actor.mesh.quaternion));
     const tip=this.rod.position.clone().addScaledVector(dir,1.894);
-    const end=new V(s.x+f.dx,s.y+f.dy,s.z+f.dz);
+    const end=new V(s.x+f.dx,f.dy,s.z+f.dz);
     const droop=Math.min(.94,tip.distanceTo(end)*.038)*(1-f.tension);
     const v=new V();
     for(let i=0;i<this.points.count;i++){
@@ -163,7 +167,7 @@ export class Company{
     if(boat){
       actor.mesh.visible=false;
       boat.root.visible=true;
-      boat.sync({x,z,yaw:s.yaw,speed},s.sail,time);
+      boat.sync({x,z,yaw:s.yaw,speed},s.sail,time,{distance:d,still:this.game.settings?.reduce});
       return
     }
     if(actor.detail!==quality)this.people.dress(actor,quality);

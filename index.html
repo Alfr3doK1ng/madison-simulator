@@ -4,22 +4,22 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#341e15">
-  <meta name="description" content="Explore an autumn day at UW–Madison. Walk to Bascom Hall, ride the Lakeshore Path or paddle out on Lake Mendota.">
+  <meta name="description" content="Explore an autumn day at UW–Madison. Walk to Bascom Hall, ride the Lakeshore Path, or explore Lake Mendota by kayak or sailboat.">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Autumn in Madison">
-  <meta property="og:description" content="Explore UW–Madison on foot, by bike or in a kayak. Walk down the Terrace steps or follow the wooded shore of Lake Mendota.">
+  <meta property="og:description" content="Explore UW–Madison on foot, by bike, by kayak or under sail. Walk down the Terrace steps or follow the wooded shore of Lake Mendota.">
   <meta property="og:url" content="https://odysa.github.io/madison-simulator/">
   <meta property="og:image" content="https://odysa.github.io/madison-simulator/art/lakeshore-ride.jpg">
   <meta property="og:image:alt" content="An in-game view along the Howard Temin Lakeshore Path, with October trees and sailboats on Lake Mendota.">
   <meta name="twitter:card" content="summary_large_image">
   <title>Autumn in Madison · UW–Madison Campus Explorer</title>
   <link rel="icon" href="/crest.svg">
-  <link rel="preload" as="image" href="/art/terrace.png">
+  <link rel="preload" as="image" href="/art/terrace.webp">
 </head>
 <body>
   <canvas id="game" tabindex="-1" aria-label="UW–Madison 3D campus. Move with W A S D or the arrow keys. Drag to look around. Press H for controls."></canvas>
   <main id="title">
-    <img class="cover" src="/art/terrace.png" alt="" fetchpriority="high">
+    <img class="cover" src="/art/terrace.webp" alt="" fetchpriority="high">
     <div class="title-shade"></div>
     <header class="brand">
       <img src="/crest.svg" width="50" height="58" alt="">
@@ -36,6 +36,7 @@
           <button data-do="bike" aria-pressed="false"><i data-icon="Bike"></i>Bike</button>
           <button data-do="recumbent" aria-pressed="false"><i data-icon="RecumbentIcon"></i>Recumbent</button>
           <button data-do="kayak" aria-pressed="false"><i data-icon="Kayak"></i>Kayak</button>
+          <button data-do="sail" aria-pressed="false" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i>Sail</button>
         </div>
         <button class="primary" id="play" data-do="play">Start exploring<i data-icon="ArrowRight"></i></button>
       </div>
@@ -66,6 +67,7 @@
       <button data-do="bike" aria-pressed="false" aria-label="Bike" title="Bike (2)"><i data-icon="Bike"></i><span>Bike</span></button>
       <button data-do="recumbent" aria-pressed="false" aria-label="Recumbent bike" title="Recumbent bike (3)"><i data-icon="RecumbentIcon"></i><span>Recumbent</span></button>
       <button data-do="kayak" aria-pressed="false" aria-label="Kayak" title="Kayak on Lake Mendota (4)"><i data-icon="Kayak"></i><span>Kayak</span></button>
+      <button data-do="sail" aria-pressed="false" aria-label="Sail" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i><span>Sail</span></button>
     </div>
     <div id="speed" class="glass" hidden><span><b>0</b> mph</span><button data-do="bell" title="Ring bell (R)" aria-label="Ring bike bell"><i data-icon="BellRing"></i></button></div>
     <div class="shortcuts">

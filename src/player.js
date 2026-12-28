@@ -1,6 +1,10 @@
 import * as T from 'three';
 import {paddleRadius,berthRadius} from './water-access.js';
 import {travelSpeed,steeringRate} from './travel-speeds.js';
+import {Sailing} from './sailing.js';
+import {sailingWater} from './sailing-chart.js';
+import {isAfloat,boatClearance} from './sailing-rules.js';
+import {sailingView} from './sailing-view.js';
 import {bridgeBlocked,bridgeDeck,bridgeFloor} from './park-bridge.js';
 import {clamp,dist,mix,RAD,TAU,wrap} from './geo.js';
 
@@ -31,12 +35,15 @@ export class Player {
     this.keys=new Set();this.speed=0;this.turn=0;this.tilt=0;this.bob=0;this.distance=0;this.gait=0;
     this.forward=this.side=0;this.pad=[0,0];this.stickBoost=false;
     this.goal=null;this.warnings={};this.vy=0;
+    this.sail=new Sailing(this);
   }
   stop(){
+    this.sail.stop();
     this.keys.clear();this.pad=[0,0];this.goal=null;this.stickBoost=false;
     this.forward=this.side=this.speed=this.turn=this.tilt=this.bob=0;
   }
   relocate(place){
+    if(this.state.mode==='sail')return this.sail.launch(place);
     this.stop();
     const s=this.state,w=this.world,kayak=s.mode==='kayak';
     let {x,z,yaw,pitch}=place;
@@ -61,8 +68,12 @@ export class Player {
     s.foot=bridgeFloor(x,z,w.floor(x,z),place.foot);
     this.eye=s.foot+(s.mode==='recumbent'?1.02:s.mode==='bike'?1.62:1.71);this.lastNotice=0
   }
-  launchWater(){
+  launchWater(refresh=false){
     const s=this.state,w=this.world;
+    if(s.mode==='sail'){
+      if(refresh&&!sailingWater(w).collideWater(s.x,s.z,boatClearance))return false;
+      return this.sail.launch(s,true)
+    }
     if(!w.collideWater(s.x,s.z,berthRadius))return false;
     const spot=w.findWater(s.x,s.z);
     if(!spot)return false;
@@ -87,6 +98,7 @@ export class Player {
   }
   turnView(dx,dy){
     const s=this.state;
+    if(s.mode==='sail')return this.sail.lookAround(dx,dy);
     s.yaw=(s.yaw+dx+3600)%360;s.pitch=clamp(s.pitch+dy,-76,78);
     this.goal=null;
   }
@@ -94,12 +106,14 @@ export class Player {
     const ndc=new T.Vector3(x/innerWidth*2-1,1-y/innerHeight*2,.5);
     const d=ndc.unproject(camera).sub(camera.position).normalize(),p=camera.position;
     if(d.y>.1)return;
-    const kayak=this.state.mode==='kayak';
+    const water=isAfloat(this.state.mode);
     for(let r=.45;r<95;r+=.26){
       const u=p.x+d.x*r,v=p.z+d.z*r;
-      if(kayak){
+      if(water){
         if(p.y+d.y*r<=.05){
-          if(this.world.collideWater(u,v,paddleRadius))return;
+          const sail=this.state.mode==='sail',chart=sail?sailingWater(this.world):this.world;
+          if(sail&&dist(u,v,this.state.x,this.state.z)<=boatClearance)return;
+          if(chart.collideWater(u,v,sail?boatClearance:paddleRadius))return;
           this.goal=[u,v];return this.goal
         }
         continue
@@ -113,6 +127,7 @@ export class Player {
     }
   }
   tick(dt){
+    if(this.state.mode==='sail')return this.sail.tick(dt);
     const s=this.state,w=this.world,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',steerMode=bike||recumbent||kayak,keys=this.keys;
     const held=(...str)=>str.some(v=>keys.has(v))?1:0;
     let front=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')+this.pad[1];
@@ -173,7 +188,7 @@ export class Player {
     }
     if(blocked&&moved<.08*dt&&performance.now()>this.lastNotice){
       const words={
-        lake:'Water’s edge · try a pier or switch to Kayak',
+        lake:'Water’s edge · try a pier, Kayak or Sail',
         shore:'Lake Mendota only · switch to Walk or Bike for land',
         pier:'Steer around the pier',
         swim:'Stay outside the marked swim area',
@@ -198,6 +213,7 @@ export class Player {
     return moved
   }
   camera(cam,noMotion,zoom=1){
+    if(this.state.mode==='sail')return sailingView(this,cam,noMotion,zoom);
     const s=this.state,phase=this.distance*Math.PI/.89,bike=s.mode==='bike',recumbent=s.mode==='recumbent',kayak=s.mode==='kayak',steerMode=bike||recumbent||kayak;
     const b=noMotion?0:this.bob;
     const t=this.waveTime||0;

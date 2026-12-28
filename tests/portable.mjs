@@ -40,9 +40,9 @@ for(let i=0;i<archive.readUInt16LE(end+10);i++){
 assert.equal(cursor,end,'Corrupt ZIP index');
 for(const file of ['public/world/campus.gz','public/world/height.gz','public/world/backdrop.gz','public/world/light.gz','public/world/groves.gz','public/world/henry.gz','public/world/afternoon.gz','public/art/afternoon.webp','public/art/treeline-late.webp',
   'public/art/treeline.webp','public/art/perennials.webp','public/art/close.webp','public/art/close-maps.webp',
-  'public/credits.txt','public/art/terrace.png','public/art/relief.webp','public/art/woodland.gz','public/art/woodland.webp',
+  'public/credits.txt','public/art/terrace.webp','public/art/relief.webp','public/art/woodland.gz','public/art/woodland.webp',
   'server/meeting.js','server/local.mjs','server/site.js','drizzle/0000_rooms.sql','scripts/build-rooms.mjs',
-  'vite.rooms.config.js','src/room-wire.js','src/friend-room.js','public/world/visitors.gz','src/district-worker.js','src/ray-worker.js','src/ray-shader.js','src/main.js','README.md','package.json','package-lock.json','scripts/package.mjs','tests/portable.mjs']){
+  'vite.rooms.config.js','src/room-wire.js','src/friend-room.js','public/world/visitors.gz','src/district-worker.js','src/texture-worker.js','src/ray-worker.js','src/ray-shader.js','src/main.js','README.md','package.json','package-lock.json','scripts/package.mjs','tests/portable.mjs']){
   assert(names.has(file),'Missing '+file)
 }
 for(const dep of ['three','lucide','@fontsource-variable/dm-sans','@fontsource-variable/fraunces']){

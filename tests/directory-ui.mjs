@@ -215,6 +215,27 @@ async function run(mobile) {
   });
   await steady();
   assert.equal(await find('[data-peer]:visible').count(),2,'Friends can share a spawn');
+  for (const k of [.35,.51,.95,1.5,2.5]) {
+    await page.evaluate(k=>{
+      const {x,z}=places[0];
+      atlas.view={x:x-150/k,z,k};
+      atlas.setPeers([{id:1,name:'Blue Jay',x,z},{id:2,name:'Cardinal',x:x+3,z:z+1}]);
+    },k);
+    await steady();
+    assert.deepEqual(await page.evaluate(()=>{
+      const overlaps=[];
+      for (const el of document.querySelectorAll('button[data-peer]:not([hidden])')) {
+        const box=el.lastChild.getBoundingClientRect();
+        if (!box.width) continue;
+        for (const pin of document.querySelectorAll('button[data-pin]:not([hidden])')) {
+          const p=pin.getBoundingClientRect();
+          if (box.left<p.right&&box.right>p.left&&box.top<p.bottom&&box.bottom>p.top)
+            overlaps.push([el.title,pin.dataset.pin]);
+        }
+      }
+      return overlaps;
+    }),[],'A landmark covered a friend label at zoom '+k);
+  }
   await page.evaluate(()=>atlas.setPeers([]));
   assert.equal(await find('[data-peer]').count(),0);
   await list();
@@ -258,7 +279,7 @@ async function run(mobile) {
       for (const b of buildings) {
         const x=atlas.w/2+(b.labelX-atlas.view.x)*3;
         const y=atlas.h/2+(b.labelZ-atlas.view.z)*3;
-        if (atlas.layer.hit(x,y)!==b) misses.push(b.id);
+        if (atlas.layer.hit(x,y)?.id!==b.id) misses.push(b.id);
       }
       // Give each roof the center of the map in turn and verify that even
       // adjacent teaching wings keep their individual captions at street scale.

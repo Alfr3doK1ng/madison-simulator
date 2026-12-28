@@ -38,19 +38,21 @@ try{
     clients.push({page,token:sessionToken()})
   }
   const [a,b]=clients;
-  const frame=(seq,mode,x)=>sample(seq,{x,z:30,foot:4.26,yaw:199,mode},{forward:2,side:0},0,0,false,false);
+  const frame=(seq,mode,x,wave=0)=>sample(seq,{x,z:30,foot:4.26,yaw:199,mode},{forward:2,side:0},0,wave,false,false);
   const a1=await send(a,{frame:frame(1,'walk',40)});
   assert.equal(a1.members.length,1);
   const b1=await send(b,{frame:frame(1,'bike',45)});
   assert.equal(b1.members.length,2);
   assert.equal(b1.members.find(m=>m[0]===a1.peer)?.[3]?.[1],4000);
   await new Promise(resolve=>setTimeout(resolve,165));
-  const a2=await send(a,{frame:frame(2,'recumbent',41)});
+  const a2=await send(a,{frame:frame(2,'recumbent',41,1)});
   assert.equal(a2.members.find(m=>m[0]===b1.peer)?.[3]?.[5],1);
+  const b2=await send(b,{frame:frame(2,'bike',46)});
+  assert.equal(b2.members.find(m=>m[0]===a1.peer)?.[3]?.[9],1);
   await send(b,{leave:true});clients.pop();
   const a3=await send(a,{frame:frame(3,'walk',42)});
   assert.equal(a3.members.length,1);
-  console.log('Two hosted origins exchanged live positions and modes.')
+  console.log('Two hosted origins exchanged live positions, modes and a wave.')
 }finally{
   for(const c of clients)await send(c,{leave:true}).catch(e=>console.error(e.message.slice(0,155)));
   await browser.close()

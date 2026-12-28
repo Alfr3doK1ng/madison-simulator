@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {common,cutoutMaterial,getImage} from './light.js';
+import {common,cutoutMaterial} from './light.js';
 import {radiance} from './irradiance.js';
 import {random,TAU,clamp} from './geo.js';
 import profiles from './tree-far.json' with {type:'json'};
@@ -166,8 +166,7 @@ void main(){
   gl_FragColor=vec4(fogged(color*sky,vP),alpha);
 }`;
 
-export async function loadCrowns(light){
-  const img=await getImage(light.afternoon?'treeline-late':'treeline',light.compact);
+export function loadCrowns(light,img){
   const t=new T.Texture(img);
   t.premultiplyAlpha=true;t.needsUpdate=true;
   const data=new Float32Array(profiles.length*3);

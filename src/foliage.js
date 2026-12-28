@@ -258,8 +258,12 @@ void main(){
   float moving=vTile>=61.||vTile>31.5&&vTile<36.?1.:0.;
   gl_FragColor=blockerDepth(moving);
 }`;
-export async function initPlants(light,withTrees=true){
-  const [image,far]=await Promise.all([getImage('woods',light.compact),withTrees?loadCrowns(light):null]);
+export function plantImages(compact,afternoon,withTrees=true){
+  return Promise.all([getImage('woods',compact),withTrees?getImage(afternoon?'treeline-late':'treeline',compact):null])
+}
+export async function initPlants(light,withTrees=true,images=null){
+  const [image,crowns]=images||await plantImages(light.compact,light.afternoon,withTrees);
+  const far=withTrees?loadCrowns(light,crowns):null;
   const trees=new T.Texture(image);
   light.crowns=far;
   trees.needsUpdate=true;

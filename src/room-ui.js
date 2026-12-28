@@ -88,7 +88,7 @@ export class Friends{
     const box=this.query('#friends');
     if(!box)return;
     const room=this.room;
-    this.noticeUntil=0;this.rosterKey='';
+    this.waiting=null;this.noticeUntil=0;this.rosterKey='';
     if(!this.endpoint){
       box.innerHTML='<p>This edition is for solo play. Use the online game to meet friends.</p><a class="room-online" href="https://odysa.github.io/madison-simulator/" target="_blank" rel="noopener noreferrer">Open the online game</a>';
       return
@@ -156,11 +156,21 @@ export class Friends{
     this.wavedAt=performance.now();
     r.wave();this.toast('You waved',1450,'Hand')
   }
-  async meet(id){
+  async meet(id,retry=false){
+    this.waiting=null;
     const r=this.room,p=r?.peers.get(id);
-    if(!p||r.status!=='live'){this.note('Waiting for your friend to reconnect.');return}
+    if(!p){this.note('Your friend has left the room.');return}
     const time=performance.now(),s=p.motion.read(time);
-    if(!s||p.age>10500){this.note('Waiting for a recent location.');return}
+    // Map pins are retained briefly across dropped packets. If a person
+    // clicks during that gap, use the next fresh location exactly once.
+    if(!s||p.age>10500||r.status!=='live'){
+      if(!retry&&this.open){
+        this.waiting={id,until:time+6500};
+        this.note('Checking your friend’s location…',6500);
+        if(r.status==='live')r.schedule(0)
+      }else this.note('Waiting for a recent location. Try Meet again.');
+      return
+    }
     const {state}=this.read();
     const others=[...r.peers.values()].filter(v=>v!==p).map(v=>v.motion.read(time));
     if(s.interior){
@@ -226,11 +236,36 @@ export class Friends{
       label.className='friend-label';label.hidden=true;
       label.style.setProperty('--friend',p.color);
       label.textContent=p.name;this.hud.append(label);
-      this.records.set(id,{label,name:p.name,greeting:p.motion.samples.at(-1)?.greeting??0,wave:-1e5});
+      this.records.set(id,{label,name:p.name,greeting:p.motion.samples.at(-1)?.greeting??0,wave:Infinity,lastPose:-Infinity});
       if(this.view()==='game')this.toast(p.name+' joined',2300,'UsersRound')
     }
+    // The transport can receive the greeting while the GPU is still
+    // drawing. Notify the visitor now and keep the pose for the next view.
+    for(const [id,p] of room.peers){
+      const event=p.motion.samples.at(-1);
+      if(event)this.greet(this.records.get(id),event.greeting,performance.now())
+    }
     if(this.open)this.refresh();
+    if(this.waiting){
+      const {id,until}=this.waiting,p=room.peers.get(id);
+      if(!this.open||performance.now()>until||!p){
+        this.waiting=null;
+        if(this.open)this.note(!p?'Your friend has left the room.':'Still waiting for a location. Try Meet again.')
+      }else if(room.status==='live'&&p.age<=10500){
+        this.meet(id,true).catch(()=>this.note('Could not reach this spot.'))
+      }
+    }
     this.updateMap(performance.now())
+  }
+  greet(entry,greeting,now){
+    if(!entry||entry.greeting===greeting)return;
+    const back=(greeting-entry.greeting+256)%256;
+    if(back>=128)return;
+    entry.greeting=greeting;entry.wave=0;entry.fresh=now;
+    if(this.view()==='game'){
+      this.toast(entry.name+' waved',1830,'Hand');
+      if(!entry.label.hidden)entry.label.textContent=entry.name+' · Waving'
+    }
   }
   updateMap(now){
     const peers=[];
@@ -253,14 +288,17 @@ export class Friends{
       const label=entry.label;
       const s=p.motion.read(now),visible=s&&p.age<19000&&(s.interior||0)===(interior||0);
       if(!visible){this.company.hide(id);label.hidden=true;continue}
-      if(entry.greeting!==s.greeting){
-        const back=(s.greeting-entry.greeting+256)%256;
-        if(back<128){
-          entry.greeting=s.greeting;entry.wave=now;
-          if(this.view()==='game')this.toast(p.name+' waved',1830,'Hand')
-        }
+      // A long frame during a meetup can otherwise skip every pose
+      // between a lowered hand and the end of the gesture.
+      const step=(now-entry.lastPose)*.001;
+      entry.lastPose=now;
+      entry.wave=step>7?Infinity:entry.wave+Math.min(.36,step);
+      this.greet(entry,s.greeting,now);
+      if(entry.fresh!=null){
+        entry.wave=now-entry.fresh<7000?Math.min(.14,step*.5):Infinity;
+        entry.fresh=null
       }
-      const since=(now-entry.wave)*.001;
+      const since=entry.wave;
       const d=distance(state,s);
       if(d<.58||d>185)this.company.hide(id);
       else this.company.draw(p,s,since,time,dt,d,q);
@@ -278,6 +316,7 @@ export class Friends{
     if(now-(this.lastMap||0)>128){this.lastMap=now;this.updateMap(now)}
   }
   cleanup(){
+    this.waiting=null;
     for(const {label} of this.records.values())label.remove();
     this.records.clear();
     this.company?.dispose();this.company=null;

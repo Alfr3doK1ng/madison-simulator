@@ -1,24 +1,3 @@
-import * as T from 'three';
-
-/** 1K albedo per layer. The alpha component carries displacement, which
- * requires the same sampler footprint as the base colour. */
-export function loadCloseup(image){
-  const size=image.width/4;
-  const pixels=new Uint8Array(8*size*size*4);
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
-  const c=canvas.getContext('2d',{willReadFrequently:true});
-  c.setTransform(1,0,0,-1,0,size);c.imageSmoothingQuality='high';
-  for(let i=0;i<8;i++){
-    c.clearRect(0,0,size,size);
-    c.drawImage(image,(i%4)*size,Math.floor(i/4)*size,size,size,0,0,size,size);
-    pixels.set(c.getImageData(0,0,size,size).data,i*size*size*4)
-  }
-  const t=new T.DataArrayTexture(pixels,size,size,8);
-  t.wrapS=t.wrapT=T.RepeatWrapping;
-  t.magFilter=T.LinearFilter;t.minFilter=T.LinearMipmapLinearFilter;
-  t.anisotropy=4;t.generateMipmaps=true;t.needsUpdate=true;return t
-}
-
 // Ray march only at arm's reach. The intersection moves with the eye,
 // resolving fissures in mature bark and occlusion between blades of grass.
 // Derivatives are taken at the undisplaced UV for stable mip selection.

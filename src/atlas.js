@@ -10,6 +10,8 @@ import { PLACES } from './places.js';
 import { bridgeBlocked, bridgeExit } from './park-bridge.js';
 import { nearOverpass } from './overpasses.js';
 import {WaterRoutes} from './water-route.js';
+import {SailingRoutes} from './sailing-chart.js';
+import {isAfloat} from './sailing-rules.js';
 import {swimWater} from './water-access.js';
 import {
   AtlasDirectory, directoryIcons, directoryFooter, roomControls, searchControls,
@@ -724,9 +726,10 @@ export class Atlas {
   }
   plan(place,state) {
     const start={x:state.x,z:state.z};
-    if(state.mode==='kayak'){
-      const chart=this.world.waterways;
-      if(!this.channel||this.channel.chart!==chart)this.channel=new WaterRoutes(this.world,Queue);
+    if(isAfloat(state.mode)){
+      const chart=this.world.waterways,sail=state.mode==='sail';
+      if(!this.channel||this.channel.chart!==chart||!!this.channel.sailing!==sail)
+        this.channel=sail?new SailingRoutes(this.world,Queue):new WaterRoutes(this.world,Queue);
       const water=this.channel.stop(place,start);
       const points=this.channel.find(start,water).slice(1);
       return {goal:place,mode:state.mode,from:start,last:start,points,water,chart}
@@ -744,7 +747,7 @@ export class Atlas {
     if (!place) return null;
     const p=this.preview;
     const same=p?.goal===place&&p.mode===state.mode&&distance(p.last,state)<.1;
-    this.nav=same&&(state.mode!=='kayak'||p.chart===this.world.waterways)?p:this.plan(place,state);
+    this.nav=same&&(!isAfloat(state.mode)||p.chart===this.world.waterways)?p:this.plan(place,state);
     return this.progress(state,this.nav);
   }
   pilot(track) {
@@ -800,7 +803,7 @@ export class Atlas {
     if (!state.target) { this.nav=null; return null; }
     const nav=this.nav;
     if (nav?.goal!==state.target || nav.mode!==state.mode ||
-        (state.mode==='kayak'?nav.chart!==this.world.waterways:!nav.exit&&bridgeExit(state)))
+        (isAfloat(state.mode)?nav.chart!==this.world.waterways:!nav.exit&&bridgeExit(state)))
       return this.routeTo(state.target,state);
     if(nav.track){
       const track=nav.track;
@@ -891,8 +894,8 @@ export class Atlas {
     this.clearLink();
     const target=routeStop(place).id===state.target?.id;
     const d=distance(place,state);
-    const kayak=state.mode==='kayak';
-    if ((kayak||d>=place.radius) && !target) {
+    const water=isAfloat(state.mode);
+    if ((water||d>=place.radius) && !target) {
       // Switching rooms in one building preserves the same outdoor path.
       const same=prior&&prior.goal.mapId&&prior.goal.mapId===place.mapId&&
         prior.mode===state.mode&&distance(prior.last,state)<.1;
@@ -900,11 +903,12 @@ export class Atlas {
       this.previewRoute=this.progress(state,this.preview);
     }
     const route=target ? this.directions : this.previewRoute;
-    const here=d<place.radius||route?.landfall;
-    const mode=state.mode==='kayak'?'Kayak':state.mode==='recumbent'?'Recumbent':state.mode==='bike'?'Bike':'Walk';
-    const modeIcon=state.mode==='kayak'?Kayak:state.mode==='recumbent'?RecumbentIcon:state.mode==='bike'?Bike:Footprints;
+    // On water, a nearby landmark can still be several metres from its landing.
+    const here=water?route?.landfall:d<place.radius;
+    const mode=state.mode==='sail'?'Sail':state.mode==='kayak'?'Kayak':state.mode==='recumbent'?'Recumbent':state.mode==='bike'?'Bike':'Walk';
+    const modeIcon=state.mode==='sail'?Sailboat:state.mode==='kayak'?Kayak:state.mode==='recumbent'?RecumbentIcon:state.mode==='bike'?Bike:Footprints;
     const status=here?(route?.landfall?'At the landing':'You’re here'):!route?.path.length ? meters(d)+' away' :
-      kayak ? 'Kayak · '+meters(route.distance)+' to shore' :
+      water ? mode+' · '+meters(route.distance)+' to shore' :
       target ? 'On route · '+meters(route.distance)+' left' : mode+' · '+meters(route.distance);
     this.directory.detail(place);
     this.card.classList.toggle('atlas-directory-card',!!place.category);
@@ -925,11 +929,11 @@ export class Atlas {
     this.card.querySelector('.atlas-distance').innerHTML=`${icon(modeIcon,15)} ${status}`;
     this.action('route').innerHTML=target ? `${icon(X,17)} End route` : `${icon(Route,17)} Set route`;
     if (!here && !target && !route?.path.length) {
-      this.action('route').textContent=kayak?'No water route':'No clear path';
+      this.action('route').textContent=water?'No water route':'No clear path';
     }
     this.action('route').disabled=!target && (here || !route?.path.length);
-    const travel=kayak?'Launch here':'Travel here';
-    if (place.room?.offline&&!target&&!kayak&&route?.path.length) {
+    const travel=water?'Launch here':'Travel here';
+    if (place.room?.offline&&!target&&!water&&route?.path.length) {
       this.action('route').textContent='Route outside';
     }
     this.action('travel').innerHTML=d<1||route?.landfall ?
@@ -1016,13 +1020,13 @@ export class Atlas {
     const max=clamp(Math.min(w,h)*.0026,.84,1.75);
     if (path?.length) {
       const x=path.map(p=>p[0]),z=path.map(p=>p[1]);
-      if(this.state.mode==='kayak'&&this.selected){x.push(this.selected.x);z.push(this.selected.z)}
+      if(isAfloat(this.state.mode)&&this.selected){x.push(this.selected.x);z.push(this.selected.z)}
       if(Number.isFinite(this.selected?.labelX)){
         x.push(this.selected.labelX);z.push(this.selected.labelZ);
       }
       const a=Math.min(...x),b=Math.min(...z),c=Math.max(...x),d=Math.max(...z);
       const k=Math.min(max,(w-left-right)/(c-a),(h-top-bottom)/(d-b));
-      if((this.state.mode==='kayak'||this.selected?.category)&&k>=(this.selected?.category ? .047 : .065))this.minimum=Math.min(this.minimum,k);
+      if((isAfloat(this.state.mode)||this.selected?.category)&&k>=(this.selected?.category ? .047 : .065))this.minimum=Math.min(this.minimum,k);
       if (k>=this.minimum) {
         const dx=(right-left)*.5;
         this.view={x:(a+c)/2+dx/k,z:(b+d)/2+(bottom-top)/(2*k),k,dx};
@@ -1031,7 +1035,7 @@ export class Atlas {
       }
     }
     this.view.k=path?.length ? Math.max(.48,this.minimum) : max;
-    const shore=this.state.mode==='kayak'&&path?.length&&path.at(-1);
+    const shore=isAfloat(this.state.mode)&&path?.length&&path.at(-1);
     this.center(shore?{x:shore[0],z:shore[1]}:this.selected);
   }
   center(point) {
@@ -1110,7 +1114,11 @@ export class Atlas {
     }
     const available=(a,b,c,d)=>a>4&&b>4&&c<w-4&&d<h-4 &&
       !occupied.some(([x,y,X,Y])=>a<X && c>x && b<Y && d>y);
+    const reserved=occupied.length;
     this.layer.begin(ctx,pos,k,points,available,occupied,mobile);
+    // The priority layer positions its text before the 17 landmark icons.
+    // Keep that text clear even when friends share the same map coordinate.
+    const priority=occupied.slice(reserved);
     const visible=[];
     for (const item of this.pins) {
       const {place,pin}=item;
@@ -1124,7 +1132,8 @@ export class Atlas {
       let x=clamp(px,inset,w-inset),y=clamp(py,inset,h-inset);
       // Slightly displace colliding markers at low zoom, keeping a leader
       // anchored to the true coordinates. Never cover the player.
-      const crowded=()=>points.some(([a,b])=>dist(a,b,x,y)<2*pinR+4);
+      const crowded=()=>points.some(([a,b])=>dist(a,b,x,y)<2*pinR+4)||
+        priority.some(([a,b,c,d])=>x+pinR>a&&x-pinR<c&&y+pinR>b&&y-pinR<d);
       for (let i=0;i<48 && crowded();i++) {
         const a=i*2.4-2,r=2*pinR+5+Math.floor(i/9)*13;
         x=clamp(px+r*Math.cos(a),inset,w-inset);
@@ -1213,7 +1222,7 @@ export class Atlas {
     // filename, workspace preview location, or incidental search params.
     const dest=new URL(document.querySelector('meta[property="og:url"]')?.content || location.origin);
     dest.searchParams.set('start',place.id);
-    dest.searchParams.set('mode',['walk','bike','recumbent','kayak'].includes(this.state.mode)?this.state.mode:'walk');
+    dest.searchParams.set('mode',['walk','bike','recumbent','kayak','sail'].includes(this.state.mode)?this.state.mode:'walk');
     this.clearLink();
     dest.searchParams.set('light',this.state.afternoon?'afternoon':'morning');
     const b=this.action('link'),status=this.card.querySelector('.atlas-distance');

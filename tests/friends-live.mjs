@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {mkdirSync,writeFileSync} from 'node:fs';
+const afloat=process.env.AFLOAT==='1';
 const base=process.env.URL||'http://127.0.0.1:5227/';
 const out=process.env.OUT||'../scratch',tag=process.env.TAG||'players-';
 mkdirSync(out,{recursive:true});
@@ -28,17 +29,25 @@ async function enter(link,phone){
   await page.routeWebSocket(u=>u.protocol==='ws:'&&u.hostname==='127.0.0.1',()=>{});
   const url=new URL(link);
   url.searchParams.set('quality','performance');url.searchParams.set('rt','off');
+  if(afloat){url.searchParams.set('mode','sail');url.searchParams.set('start','terrace');url.searchParams.set('light','afternoon')}
   await page.goto(url.href);
   await wait(page,()=>window.tour||document.querySelector('#panel[data-name=error]'));
   await page.evaluate(slow=>{
     if(!window.tour)throw Error(document.querySelector('#panel').textContent);
+    if(slow==='afloat'){
+      // The helm test drives the real physics clock at chosen intervals,
+      // while two independent browsers exchange samples in real time.
+      const raf=requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=cb=>cb.name==='update'?-1:raf(cb);
+      return
+    }
     if(!slow)return;
     const {game}=tour;
     const draw=game.render.bind(game);
     game.render=(dt,opt)=>{
       if(dt===0||opt?.force||game.force||!game.ready)draw(dt,opt)
     }
-  },process.env.DRAW_LIMIT==='1');
+  },afloat?'afloat':process.env.DRAW_LIMIT==='1');
   await tap(page,'#play');
   await wait(page,()=>!document.querySelector('#hud').hidden&&document.querySelector('#loading').hidden);
   log('Ready',phone?'touch':'desktop');
@@ -96,18 +105,23 @@ try{
   await wait(a,()=>{const s=tour.state,p=[...tour.friends.room.peers.values()][0].motion.read(performance.now());
     return Math.hypot(s.x-p.x,s.z-p.z)>2});
   await tap(a,'.room-resume');
-  assert.equal((await render(b,'friend')).name,'Cardinal');
-  await shot(b,'touch');
-  await a.keyboard.press('y');
-  await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.samples.at(-1).greeting===1);
-  const greeting=await render(b,'hello');
-  assert.match(greeting.label,/Waving/);
-  await a.keyboard.press('3');
-  await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.read(performance.now()).mode==='recumbent');
-  assert.equal((await render(b,'recumbent')).mode,'recumbent');
-  await a.keyboard.press('2');
-  await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.read(performance.now()).mode==='bike');
-  assert.equal((await render(b,'bike')).mode,'bike');
+  if(afloat){
+    const {testBoats}=await import('./two-boats.mjs');
+    await testBoats({a,b,wait,log,out,tag})
+  }else{
+    assert.equal((await render(b,'friend')).name,'Cardinal');
+    await shot(b,'touch');
+    await a.keyboard.press('y');
+    await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.samples.at(-1).greeting===1);
+    const greeting=await render(b,'hello');
+    assert.match(greeting.label,/Waving/);
+    await a.keyboard.press('3');
+    await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.read(performance.now()).mode==='recumbent');
+    assert.equal((await render(b,'recumbent')).mode,'recumbent');
+    await a.keyboard.press('2');
+    await wait(b,()=>[...tour.friends.room.peers.values()][0].motion.read(performance.now()).mode==='bike');
+    assert.equal((await render(b,'bike')).mode,'bike');
+  }
   await tap(b,'#tools [data-do="friends"]');
   await tap(b,'[data-room="leave"]');
   await peers(a,0);
@@ -117,5 +131,6 @@ try{
   await tap(a,'[data-room="leave"]');
   assert.equal(await a.evaluate(()=>tour.friends.company),null);
   assert.deepEqual(errors,[]);
-  log('No network calls before consent. Invitation, one mobile guest, meeting, wave, riding and leaving passed.')
+  if(afloat)log('Consent, two boats, five rig channels and leaving passed.');
+  else log('No network calls before consent. Invitation, one mobile guest, meeting, wave, riding and leaving passed.')
 }finally{await browser.close()}

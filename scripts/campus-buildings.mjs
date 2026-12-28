@@ -83,7 +83,7 @@ export function audit(){
     const name=label||ref?.[0]||('Unnamed '+(kind==='university'?'university ':'')+'building '+Math.abs(id));
     const authored=hasLandmark(id)||special.has(id);
     let finish=authored?'site model':decks[id]?'parking deck':districtStyles.get(id)?.name||(tag?'OSM '+tag:'inferred');
-    const lodPeaks=[];
+    const lodPeaks=[],triangles=[];
     let count=0,before=null,after=null;
     for(let lod=0;lod<3;lod++){
       const m=new Batch();
@@ -94,7 +94,8 @@ export function audit(){
       for(let i=1;i<m.pos.length;i+=3)high=Math.max(high,m.pos[i]-base);
       if(!Number.isFinite(high))throw Error('No valid roof '+id);
       lodPeaks.push(high);
-      budget[lod]+=m.idx.length/3;
+      triangles.push(m.idx.length/3);
+      budget[lod]+=triangles[lod];
       if(!lod&&source){
         if(m.street?.length)finish='street model';
         [count,before,after]=roofErrors(m,points,base,packed[index])
@@ -112,7 +113,7 @@ export function audit(){
       if(flags.has(id))notes.push('separate review')
     }
     rows.push({index,id,name,kind,x:b.x,z:b.z,area,inside,source:!!source,map,ref,matches,
-      packed:packed[index],coverage,median,p97,lodPeaks,count,before,after,reliable,
+      packed:packed[index],coverage,median,p97,lodPeaks,triangles,count,before,after,reliable,
       finish,authored,plates:!!rises[id],portal:!!academicDoors[id]&&!flags.has(id),notes})
   }
   return {rows,budget}
@@ -135,7 +136,19 @@ function weighted(rows,key){
   const n=rows.reduce((v,r)=>v+r.count,0);
   return n?rows.reduce((v,r)=>v+r.count*r[key],0)/n:null
 }
-export function report({rows,budget}){
+// City art changes frequently. Keep profiling numbers available without
+// requiring a survey update for each storefront or rail added to the map.
+export function detailBudget({rows,budget}){
+  const levels=['near','middle','distant'];
+  return Object.fromEntries(levels.map((name,i)=>{
+    const largest=[...rows].sort((a,b)=>b.triangles[i]-a.triangles[i]||a.index-b.index).slice(0,12);
+    return [name,{buildings:rows.length,triangles:budget[i],largest:largest.map(r=>({
+      id:r.id,name:r.name,triangles:r.triangles[i]
+    }))}]
+  }))
+}
+
+export function report({rows}){
   const scoped=rows.filter(r=>r.source);
   const withMap=scoped.filter(r=>r.map);
   const references=Object.values(samples.references);
@@ -164,7 +177,7 @@ export function report({rows,budget}){
     '',
     '## Coverage',
     '',
-    `* All **${rows.length}** packed building records generated nonempty geometry at three detail levels. Counts for the entire map were ${budget.join(' / ')} triangles, respectively. The game renders only nearby districts.`,
+    `* All **${rows.length}** packed building records generated nonempty geometry at three detail levels. Run \`node scripts/campus-buildings.mjs --budget\` for current triangle totals and the twelve largest meshes at each level. The game renders only nearby districts.`,
     `* **${scoped.length}** records were checked in more depth. ${scoped.filter(r=>r.inside).length} have an interior point inside the ${footprintLink}. The rest match a UW polygon or carry a university building classification. This includes clinics, residences, sheds, split wings and some privately owned sites. The figures count footprints, not institutions.`,
     `* **${withMap.length}** records overlap **${references.length}** [UW Campus Map](https://map.wisc.edu/) features. ${references.filter(r=>r[2]>=.85).length} of those features overlap the union of their matching polygons by at least 85% intersection over union. ${scoped.length-withMap.length} records lack this independent footprint check. The comparison uses the packed roof outline before arcade and entrance edits.`,
     `* **${named.length}** site models, **${trace.length}** buildings with **${trace.reduce((n,r)=>n+r.length-2,0)}** additional traced roof sections and **${Object.keys(decks).length}** multilevel parking structures use distinct geometry. ${projected.length} footprints have a directory entrance projected onto a wall. Bespoke entrances are additional.`,
@@ -204,6 +217,7 @@ export function report({rows,budget}){
     '',
     '```sh',
     'node scripts/campus-buildings.mjs --check',
+    'node scripts/campus-buildings.mjs --budget',
     'node scripts/campus-buildings.mjs --csv > campus.csv',
     'node scripts/campus-buildings.mjs --all --csv > all-buildings.csv',
     'node tests/district-geometry.mjs',
@@ -222,14 +236,16 @@ export function report({rows,budget}){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const args=new Set(process.argv.slice(2));
   const results=audit();
-  if(args.has('--csv'))csv(args.has('--all')?results.rows:results.rows.filter(r=>r.source));
+  if(args.has('--budget'))console.log(JSON.stringify(detailBudget(results),null,2));
+  else if(args.has('--csv'))csv(args.has('--all')?results.rows:results.rows.filter(r=>r.source));
   else {
     const text=report(results),url=new URL('docs/campus-buildings.md',root);
     if(args.has('--write'))writeFileSync(url,text);
     else if(args.has('--check')){
       if(read('docs/campus-buildings.md').toString()!==text)
         throw Error('Building geometry or survey changed. Review and regenerate with --write.');
-      console.log('Campus building inventory matches rendered geometry.')
+      console.log('Campus building inventory matches rendered geometry.');
+      console.log('Near / middle / distant triangles',results.budget.join(' / '))
     }else process.stdout.write(text)
   }
 }

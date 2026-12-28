@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {clamp} from './geo.js';
+import {sailingSurface} from './sailing-wake.js';
 
 // Keep a short record of paddle entries in lake coordinates. The rings must
 // not follow a turning or coasting boat. Only newly planted blades add energy.
@@ -7,7 +8,7 @@ export class PaddleWake{
   constructor(){
     this.marks=Array.from({length:4},()=>new T.Vector4(0,0,0,0));
     this.u={boatPose:{value:new T.Vector4()},boatState:{value:new T.Vector2()},
-      bladeWaves:{value:this.marks}};
+      bladeWaves:{value:this.marks},sailShadeU:{value:new T.Vector4()},sailShadeV:{value:new T.Vector4()}};
     this.point=new T.Vector3();
     this.previous=0;this.next=0
   }
@@ -39,15 +40,23 @@ export const wakeSurface=`
 uniform vec4 boatPose;
 uniform vec2 boatState;
 uniform vec4 bladeWaves[4];
+${sailingSurface}
 
 // XY adds to the wind slope, Z describes aeration and W is contact shade.
 // Use this exact deformation in the secondary-ray and main water shaders.
 vec4 paddleSurface(vec2 p,vec2 chop,float t){
   if(boatState.x<.5)return vec4(0.);
   vec2 d=p-boatPose.xy;
-  if(dot(d,d)>100.)return vec4(0.);
+  float radius2=dot(d,d);
+  if(radius2>100.){
+    // A masthead five metres up casts nearly nineteen metres of shadow
+    // at golden hour. Outside the wake, test the sail silhouette only.
+    if(boatState.y>1.5&&radius2<484.)return vec4(0.,0.,0.,canvasShadow(d,chop));
+    return vec4(0.);
+  }
   vec2 ahead=boatPose.zw,side=vec2(-ahead.y,ahead.x);
   vec2 v=vec2(dot(side,d),dot(ahead,d));
+  if(boatState.y>1.5)return sailingSurface(p,v,ahead,side,chop,t);
   float speed=boatState.y;
   float back=2.28-v.y;
   float width=.34*pow(clamp(back/1.856,.0,1.),.82);

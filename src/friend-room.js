@@ -79,7 +79,13 @@ export class FriendRoom{
   }
   wave(){
     this.greeting=(this.greeting+1)%256;
-    this.send();this.schedule(0)
+    this.send();
+    // The Wave button also closes the room panel. Post before that draws
+    // the first full scene again on a software renderer.
+    if(!this.pending&&performance.now()-this.lastPost>=160){
+      clearTimeout(this.timer);
+      this.sync()
+    }else this.schedule(0)
   }
   links(snapshot){
     const now=performance.now(),seen=new Set();
@@ -125,7 +131,13 @@ export class FriendRoom{
     if(this.closed||this.pending)return;
     this.lastPost=performance.now();
     const controller=this.pending=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),8500);
+    let timer=setTimeout(()=>{
+      // A blocked main thread can queue both this timeout and an already
+      // completed response. Give that response one turn to reach us if
+      // the timer itself ran late. An unresponsive server still times out.
+      if(performance.now()-this.lastPost>9150)timer=setTimeout(()=>controller.abort(),1250);
+      else controller.abort()
+    },8500);
     const frame=this.frame(),outgoing=this.outgoing[0];
     let delay=1700;
     try{
@@ -146,7 +158,9 @@ export class FriendRoom{
       const n=this.peers.size;
       const motion=snapshot.members.some(m=>active(m[3]));
       const interval=document.hidden?7000:this.outgoing.length?0:!n?1240:this.fast===n?2650:motion?275:580;
-      delay=Math.max(0,interval-(performance.now()-this.lastPost))
+      // A wave sent while this request was in flight belongs to the
+      // following snapshot. Post it as soon as the service allows.
+      delay=this.greeting!==frame[9]?0:Math.max(0,interval-(performance.now()-this.lastPost))
     }catch{
       if(this.closed)return;
       this.status='reconnecting';this.attempts++;

@@ -1,5 +1,7 @@
 import { RAD, clamp, dist, mix, wrap } from './geo.js';
 import {travelSpeed,steeringRate} from './travel-speeds.js';
+import {isAfloat,pilotLimit} from './sailing-rules.js';
+import {sailingWater} from './sailing-chart.js';
 import { bridgeBlocked } from './park-bridge.js';
 
 const gap=(a,b)=>dist(a.x,a.z,b.x,b.z);
@@ -53,7 +55,8 @@ function bend(world,p,q,r,bike,water) {
 }
 
 function makeCourse(world,path,mode) {
-  const bike=isWheeled(mode),water=mode==='kayak';
+  const bike=isWheeled(mode),water=isAfloat(mode);
+  if(mode==='sail')world=sailingWater(world);
   const nodes=[],legs=[];
   for (const [x,z] of path) {
     const p={x,z};
@@ -78,6 +81,13 @@ function makeCourse(world,path,mode) {
     leg.pivot=!legs[i+1] || Math.abs(wrap(legs[i+1].yaw-end))>.041;
     leg.pitch=water?-3:-3+clamp(25*(world.floor(b.x,b.z)-world.floor(a.x,a.z))/length,-6,6);
     leg.limit=R ? Math.min(top,(water?1.13:1.31)*R,Math.sqrt((water?1.75:3.5)*R)) : top;
+    if(mode==='sail'){
+      // Carry momentum through arcs. Scull the rudder only where the
+      // channel affords no room to beat upwind under sail.
+      const limit=pilotLimit(yaw);
+      leg.scull=!R&&limit<1;
+      leg.limit=Math.min(leg.limit,R?Math.min(2.12,.79*R):limit)
+    }
     leg.exit=leg.pivot ? 0 : Math.min(next,leg.limit);
     next=Math.min(leg.limit,Math.sqrt(leg.exit**2+2*brake*length));
   }
@@ -134,9 +144,9 @@ export class Guide {
   start() {
     const {state:s,world}=this.player;
     if (!s.target) { this.stop('stopped'); return false; }
-    const route=s.mode==='kayak'?this.atlas.routeTo(s.target,s):
+    const route=isAfloat(s.mode)?this.atlas.routeTo(s.target,s):
       this.atlas.follow?.(s) ?? this.atlas.routeTo(s.target,s);
-    if (!route?.path?.length && (s.mode==='kayak'||gap(s,s.target)>.035)) {
+    if (!route?.path?.length && (isAfloat(s.mode)||gap(s,s.target)>.035)) {
       this.stop('blocked');
       return false;
     }
@@ -147,9 +157,9 @@ export class Guide {
     // The selected pin remains the land destination. Only guide as far
     // as its charted berth and then look at the landmark from the lake.
     this.arrival=route?.water??this.goal;
-    this.chart=s.mode==='kayak'?world.waterways:null;
+    this.chart=isAfloat(s.mode)?world.waterways:null;
     this.legs=makeCourse(world,route?.path||[],this.mode);
-    this.track=this.mode==='kayak'?paddleTrack(this.legs):null;
+    this.track=isAfloat(this.mode)?paddleTrack(this.legs):null;
     if(this.track)this.atlas.pilot?.(this.track);
     this.index=0;
     this.time=0;
@@ -162,6 +172,7 @@ export class Guide {
     if (this.active) {
       const p=this.player;
       p.forward=p.side=p.turn=p.speed=p.state.speed=0;
+      if(this.mode==='sail')p.sail.stop();
     }
     this.active=false;
     this.reason=reason;
@@ -175,14 +186,14 @@ export class Guide {
     const pitch=s.pitch,endPitch=leg?.pitch??this.arrival.pitch;
     this.rotation={
       yaw,delta,pitch,endPitch,
-      duration:Math.max(.1,1.5*Math.abs(delta)/((this.mode==='kayak'?74:93)*RAD),1.5*Math.abs(endPitch-pitch)/58),
+      duration:Math.max(.1,1.5*Math.abs(delta)/((this.mode==='sail'?46:isAfloat(this.mode)?74:93)*RAD),1.5*Math.abs(endPitch-pitch)/58),
     };
   }
   tick(dt) {
     if (!this.active || !(dt>0) || !Number.isFinite(dt)) return 0;
     const p=this.player,s=p.state;
     const changed=this.goal!==s.target || this.mode!==s.mode ||
-      (this.mode==='kayak' && this.chart!==p.world.waterways);
+      (isAfloat(this.mode) && this.chart!==p.world.waterways);
     if (changed && !this.start()) return 0;
     const pad=p.pad;
     p.pad=this.controls;
@@ -193,12 +204,16 @@ export class Guide {
         const duration=(rotation||leg).duration;
         // Player.tick also caps collision steps at 15 cm. Ask for one
         // physical step at a time for precise arc tangents at cycling speed.
-        const h=Math.min(remaining,1/60,.149/travelSpeed(this.mode),duration-this.time);
-        this.time+=h;
+        // Apply shoal drag to the distance clock, retaining the exact
+        // surveyed route and steering tangents through a slow landing.
+        const pace=this.mode==='sail'&&!rotation?p.sail.pace:1;
+        const h=Math.min(remaining,1/60,.149/travelSpeed(this.mode),(duration-this.time)/pace);
+        this.time+=h*pace;
         remaining-=h;
         if (rotation) {
           const t=this.time/duration,u=t*t*(3-2*t);
           this.controls[0]=this.controls[1]=p.forward=p.turn=0;
+          if(this.mode==='sail')p.sail.steerCourse(0,0,true);
           p.tick(h);
           s.yaw=degrees(rotation.yaw+rotation.delta*u);
           s.pitch=mix(rotation.pitch,rotation.endPitch,u);
@@ -223,7 +238,7 @@ export class Guide {
     return moved;
   }
   advance(leg,h) {
-    const p=this.player,s=p.state,steered=isWheeled(this.mode)||this.mode==='kayak';
+    const p=this.player,s=p.state,steered=isWheeled(this.mode)||isAfloat(this.mode);
     const d=leg.travel(this.time),to=point(leg,d);
     if(this.track)this.track.distance=leg.station+d;
     const v=Math.min(gap(s,to)/h,topSpeed(this.mode));
@@ -238,6 +253,7 @@ export class Guide {
     this.controls[1]=v/travelSpeed(this.mode);
     p.forward=v;
     s.yaw=degrees(heading(s,to))-turn*rate*h;
+    if(this.mode==='sail')p.sail.steerCourse(v,turn,leg.scull);
     const moved=p.tick(h);
     p.turn=mix(previousTurn,turn,1-Math.exp(-15*h));
     const tangent=leg.yaw+(leg.radius?d/leg.radius:0);

@@ -1,5 +1,3 @@
-import * as T from 'three';
-
 /** Derive the tangent basis from the metre-scale mesh and material UVs.
  * Use this for terrain, retaining walls, bark and masonry. Light intensities
  * and BRDF terms are evaluated in linear space. The rest of the pipeline
@@ -73,21 +71,3 @@ vec3 surfaceShading(vec3 base,vec3 n,vec3 p,float shade,vec2 uv,float id,float s
   return daylight(base,bumped,p,shade,data.b,.4+.6*data.a,gloss);
 }
 `;
-
-export function loadRelief(image,ctx,extra){
-  const size=ctx.canvas.width;
-  const pixels=new Uint8Array(24*size*size*4);
-  for(let i=0;i<24;i++){
-    ctx.clearRect(0,0,size,size);
-    const source=i<16?image:extra,k=i<16?i:i-16,width=4;
-    ctx.drawImage(source,(k%width)*size,Math.floor(k/width)*size,size,size,0,0,size,size);
-    pixels.set(ctx.getImageData(0,0,size,size).data,i*size*size*4)
-  }
-  const texture=new T.DataArrayTexture(pixels,size,size,24);
-  texture.wrapS=texture.wrapT=T.RepeatWrapping;
-  texture.magFilter=T.LinearFilter;
-  texture.minFilter=T.LinearMipmapLinearFilter;
-  texture.generateMipmaps=true;
-  texture.anisotropy=4;texture.needsUpdate=true;
-  return texture
-}

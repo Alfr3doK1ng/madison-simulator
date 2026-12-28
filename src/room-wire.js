@@ -20,7 +20,8 @@ export const cleanCode=s=>String(s).toUpperCase().replace(/[\s-]/g,'');
 // velocity cm/s, interior ID (0 is outside), greeting, paused, direct link.
 // Append one activity tag, then 5 numbers. Sail channels are angles in
 // centiradians and three controls in hundredths. A cast sends the position
-// of the lure relative to its angler and the rod's angle and tension.
+// of the lure (horizontal offset from the angler, height relative to lake
+// level) and the rod's angle and tension.
 const limits=[
   [1,2147483647],[-358400,179200],[-179200,128000],[-400,22000],
   [0,3599],[0,4],[-3500,3500],[-3500,3500],[0,31],[0,255],[0,1],[0,1],[0,2]
