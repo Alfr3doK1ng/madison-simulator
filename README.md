@@ -64,7 +64,7 @@ A landmark card on the map has a link button. It copies a public starting locati
 
 Choose **Settings → Sunlight** to switch between morning and late afternoon without leaving the current view. Use `?start=lakeshore&mode=bike&light=afternoon` to share the ride under the lower western sun. The two sets of light, tree and sky data load on demand. The sun directions represent two clear October looks and do not track a live clock.
 
-The single file includes the scenery, map, sounds, fonts and game code. Gameplay works offline. The external reference links in **About** require a connection. **About** also has offline downloads for the credits and all six processed world data files.
+The single file includes the scenery, map, sounds, fonts and game code. Gameplay works offline. The external reference links in **About** require a connection. **About** also has offline downloads for the credits and all seven processed world data files.
 
 A WebGL 2 browser with JavaScript and gzip DecompressionStream support is required. Use hardware acceleration where available. If movement is slow, lower the graphics quality in Settings. On mobile devices that only preview local HTML, use the hosted version. Browser storage keeps preferences and visited locations when available. Fullscreen, free look and photo downloads depend on browser permissions.
 
@@ -128,6 +128,7 @@ node tests/landmarks.mjs
 node tests/district-geometry.mjs
 node scripts/campus-buildings.mjs --check
 node tests/library.mjs
+node tests/henry.mjs
 node tests/waterfront.mjs
 node tests/guide.mjs --all
 node tests/irradiance.mjs
@@ -161,6 +162,7 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 - `public/world/height.gz` contains a gzip-compressed grid sampled at 2 m intervals. Read the uncompressed data as little-endian signed 16-bit integers. Each row begins with its first elevation. Add each subsequent delta to the preceding value within that row. Values are centimeters relative to the modeled lake surface. The row width is `(maxX - minX) / 2 + 1` using the JSON bounds.
 - `public/world/backdrop.gz` contains an unsigned byte for each of 213 × 225 distant height samples. The first point is at (−8960, −10112) and samples are 64 m apart. The value 255 marks water. These are followed by a near-shore distance field aligned to the campus grid. Subtract six and divide by six to get approximate meters from land. The field controls water shading only.
 - `public/world/groves.gz` is a gzip-compressed copy of `src/groves.json`. It contains candidate canopy and brush positions along the Lakeshore Path in the same coordinate system. Each triple gives x, z and height above ground in metres. Run `python3 scripts/shore-returns.py --fetch` after preparing the 2017 lidar and terrain inputs, then `python3 scripts/groves.py`. The loader removes candidates intersecting streets, buildings, piers and the water.
+- `public/world/henry.gz` is a gzip-compressed copy of `src/henry.json`. It extends the State Street walk to N Henry Street and W Johnson Street. See [N Henry references and regeneration](tests/henry-references.md) for the source data, coordinate system and entrance positions.
 - `public/world/light.gz` and `public/world/afternoon.gz` each contain two layers of computed indirect lighting and sun visibility, derived from the campus grid. Regenerate them with `node scripts/irradiance.mjs` and `node scripts/irradiance.mjs --afternoon` after changes to the buildings, topography or tree list. The solver casts 64 cosine-weighted rays per sampled height and estimates diffuse light reflected by the surrounding surfaces. Filtering, sky colors, local exposure and atmospheric haze are artistic approximations. See `src/irradiance.js` for the row deltas, channel packing and metre-to-texel conversion.
 - `src/geo.js` reads the database. The Python scripts document extraction, reprojection, interpolation, filtering and simplification. The processed files are sufficient for normal builds. The original regional OSM extract, survey point clouds, elevation raster and raw sound recordings are separate inputs for those optional processing tools.
 

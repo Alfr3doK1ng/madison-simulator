@@ -135,7 +135,8 @@ export function showPage(name,context,back=false){
     row.append(document.createElement('br'));
     const files=[['Credits & licenses','credits.txt'],['Campus data','world/campus.gz'],
       ['Height grid','world/height.gz'],['Horizon','world/backdrop.gz'],
-      ['Shore trees','world/groves.gz'],['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz']];
+      ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],
+      ['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz']];
     for(const [label,path] of files){
       if(path!=='credits.txt')row.append(' · ');
       const a=document.createElement('a');
