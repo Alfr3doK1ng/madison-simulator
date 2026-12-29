@@ -38,12 +38,48 @@ third-party models are used as scene assets.
   [SEE](https://seeeyewear.com/pages/see-eyewear-locations),
   [RAYGUN](https://visitdowntownmadison.com/directory/raygun),
   [Madison Modern Market](https://visitdowntownmadison.com/directory/madison-modern-market),
-  [Princess of India](https://visitdowntownmadison.com/directory/princess-of-india),
-  [Taiwan Little Eats](https://visitdowntownmadison.com/directory/taiwan-little-eats),
-  [Himali Chulo](https://visitdowntownmadison.com/directory/himali-chulo)
-  and [Parthenon Gyros](https://visitdowntownmadison.com/directory/parthenon-gyros).
+  and [Princess of India](https://visitdowntownmadison.com/directory/princess-of-india).
   The fixtures and stock are original approximations. These windows add no
   new interiors, transactions or changes to which doors can be used.
+
+### North side of State, 334 to 316
+
+The street views below are from the April 19, 2026 Panoramax sequence
+([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). They
+were used for visual reference only. All window objects, lettering and
+illustrations are drawn with the game's own meshes and materials.
+
+- [334 and 330 together](https://api.panoramax.xyz/#focus=pic&pic=dee42cad-3b2d-4a8a-b1b8-c633aaa82559)
+  show [Ru Yi](https://www.ruyihandpullednoodle.com/) under the gray
+  two-story facade. The red canopy covers a west entrance and three
+  panes with illustrated posters. The taller red brick building belongs
+  to [Metric Forrest Studio](https://metricforreststudio.com/pages/contact).
+  [Looking west](https://api.panoramax.xyz/#focus=pic&pic=00be8f10-1dab-496c-8b88-f0381a4414fc)
+  shows the green transoms and recessed entry. The store's own photos
+  informed the lamp, necklaces, books and wood cabinets.
+- At [320 State](https://api.panoramax.xyz/#focus=pic&pic=b152bcf6-c19b-4dc7-840d-a9a2bb3cdebc),
+  [Taiwan Little Eats](https://taiwanlittleeats.wordpress.com/) has a
+  black canopy, blue lettering, paired windows and a stone base.
+  [Interior descriptions](https://new.asiastar-tv.com/pages/taiwan-little-eats)
+  and an [earlier review](https://isthmus.com/food-drink/reviews/taiwan-little-eats-serves-a-dynamite-bowl-of-pork/)
+  informed the postcard shelves and tea table.
+- [318 State in April](https://api.panoramax.xyz/#focus=pic&pic=9db90f7f-8de0-444e-98f2-a58d090d6f3d)
+  has teal angled windows, pots, a small lit sign and a bare metal canopy
+  frame. The [2026 city record](https://madison.legistar.com/LegislationDetail.aspx?GUID=FC4154BA-6258-47A7-8615-A5C2289694B7&ID=8041796)
+  confirms the new name Himali Chulo. Older photos of Himal Chuli show
+  a different red awning.
+- [316 State](https://api.panoramax.xyz/#focus=pic&pic=993b5091-617b-4afc-acbe-080d56a87b28)
+  and [the side view](https://api.panoramax.xyz/#focus=pic&pic=9118424e-0551-48ca-8b83-85744633d3d0)
+  show [Parthenon Gyros](https://www.parthenongyros.com/our-story)
+  with three striped shades, pale piers, a right-hand door and a
+  balustrade above the sign.
+
+The door offsets, bay widths, colors and stock placement are estimates.
+Displays fit in 415 mm reveals. The upper windows at 320 and 318 and the
+shallow gallery at 316 fit the existing roof heights. The street view
+informs the direction and layout of the lettering. The type, symbols,
+posters and lighting are simplified. The sidewalk seating and full
+interiors are outside this facade pass.
 
 ## Map a back wall
 

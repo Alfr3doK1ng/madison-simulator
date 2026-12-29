@@ -12,7 +12,7 @@ const tops=[0x26262b,0x50545b,0xa03631,0x3a342d,0xd8d2c7,0x6f411e];
 
 // The sides and top provide the parallax. The case is seen from in
 // front or above, so omit its concealed underside and back.
-function casework(m,x,y,z,w,h,depth,tint,mat=OAK){
+export function casework(m,x,y,z,w,h,depth,tint,mat=OAK){
   const f=z+depth/2,b=z-depth/2,l=x-w/2,r=x+w/2;
   m.panel(x,y+h/2,f,w,h,tint,mat);
   for(const [u,a,c] of [[l,b,f],[r,f,b]])
@@ -170,41 +170,6 @@ function gifts(m,c,y,w,crafts){
   }
 }
 
-// A table seen across a window, with menu stands and angled backrests.
-// Leave the central panes clear for the street reflection.
-function cafe(m,c,y,w,name){
-  const gyros=name==='Parthenon Gyros',tea=name==='Taiwan Little Eats';
-  const seat=gyros?0x4fafa9:tea?0x487771:0x78312c;
-  const board=gyros?0x274a62:tea?0x20332f:0x522933;
-  for(const s of [-1,1]){
-    const x=c+w*.253*s;
-    m.box(x,y+.131,-.298,.078,.262,.085,0x44382f,BRONZE);
-    casework(m,x,y+.261,-.269,1.083,.064,.265,oak);
-    for(const a of [-1,1]){
-      // Slatted back, in front of the counter edge.
-      const u=x+a*.556;
-      m.box(u,y+.456,-.124,.357,.042,.045,seat,ENAMEL);
-      for(let i=-1;i<=1;i++)m.box(u+i*.143,y+.226,-.124,.024,.444,.033,seat,ENAMEL)
-    }
-    m.panel(x+.092,y+.48,-.248,.211,.31,bone);
-    m.panel(x+.092,y+.57,-.217,.181,.059,board);
-    for(let i=0;i<4;i++)m.panel(x+.09,y+.497-i*.034,-.209,.147-i*.015,.01,ink);
-    m.cyl(x-.19,y+.396,-.187,.042,.14,bone,7,.061);
-    m.cyl(x-.19,y+.471,-.187,.065,.016,board,8)
-  }
-  // Hanging board, deliberately abstract rather than an invented menu.
-  const x=c+(gyros?-.44:.42),h=y+1.429;
-  m.panel(x,h,-.282,.96,.601,board,ENAMEL);
-  for(const s of [-1,1]){
-    m.panel(x+s*.288,h+.571,-.303,.013,.55,ink);
-    for(let j=0;j<4;j++){
-      m.panel(x+s*.222-.035,h+.063-j*.079,-.26,.224-j*.017,.016,bone);
-      m.panel(x+s*.222+.131,h+.063-j*.079,-.26,.051,.017,brass)
-    }
-  }
-  capitals(m,'MENU',x,h+.186,-.256,.474,.094,bone)
-}
-
 // Blond wood risers and folded team colours in front of the deeper racks.
 // Set each riser off centre so the three bays read differently from the walk.
 function apparel(m,c,y,w,j){
@@ -238,13 +203,12 @@ export function streetWindow(m,id,j,l,r,y,h){
   else if(id===415152477)clothes(m,c,y,w,tops,false,1)
 }
 
-const northWindows=new Set(['Madison Modern Market','Princess of India','Taiwan Little Eats','Himali Chulo','Parthenon Gyros']);
+const northWindows=new Set(['Madison Modern Market','Princess of India']);
 export const hasNorthDisplay=name=>northWindows.has(name);
 export function northWindow(m,name,l,r,y,h){
   if(!hasNorthDisplay(name)||r-l<3.45||h-y<2.15)return false;
   const c=(l+r)/2,w=r-l;
   if(name==='Madison Modern Market')gifts(m,c,y,w,false);
   else if(name==='Princess of India')clothes(m,c,y,w,scarves,true,2);
-  else cafe(m,c,y,w,name);
   return true
 }

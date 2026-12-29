@@ -84,8 +84,18 @@ const displays=[
   // id, street doors, near triangle ceiling, image tags per pane
   [102291497,3,1200,{'-1':8,'-2':4}],[102376949,3,2500,{'-3':12}],
   [265142749,2,1900],[415152477,1,500],[420979669,2,1600],
-  [425410611,3,2500],[425416184,2,1200],[425416190,2,1250],[425416192,1,1100]
+  [425410611,3,2500],[425416184,2,1200],[425416188,1,900],[425416189,1,1450],
+  [425416190,2,1250],[425416192,1,1100]
 ];
+// The two western shops occupy separate buildings. The angled windows
+// flanking the entrance at 318 are narrower than a standard display.
+const northRow=new Map([
+  [425416184, [['Madison Modern Market','Princess of India'],2]],
+  [425416188, [['Ru Yi'],1]],
+  [425416189, [['Metric Forrest'],2]],
+  [425416190, [['Taiwan Little Eats','Himali Chulo'],4]],
+  [425416192, [['Parthenon Gyros'],2]]
+]);
 const tagged={};
 let lanes=0;
 for(const [id,doors,budget,want={}] of displays){
@@ -129,22 +139,28 @@ for(const [id,doors,budget,want={}] of displays){
     }
     // The north row has an underlying masonry shell. Test the actual
     // line of sight near the head of each dressed display for occlusion.
-    if(!lod&&[425416184,425416190,425416192].includes(id)){
+    if(!lod&&northRow.has(id)){
+      const [names,windows]=northRow.get(id);
+      assert.deepEqual(m.doors.map(d=>d.name),names,'shop order '+id);
       let clear=0;
       for(let i=0;i<m.tile.length;i++){
         if(m.tile[i]!==IRON_SASH||m.uv[2*i]!==0||m.uv[2*i+1]!==0)continue;
         const a=i*3,n=new T.Vector3().fromArray(m.ns,a),
           lo=new T.Vector3().fromArray(m.pos,a),hi=new T.Vector3().fromArray(m.pos,a+6);
-        if(hi.y-lo.y<2.15||Math.hypot(hi.x-lo.x,hi.z-lo.z)<3.45)continue;
-        const eye=lo.lerp(hi,.5).addScaledVector(n,1.3);
-        // Aim below the awning and above the menu boards.
-        eye.y=hi.y-.7;
-        const hit=new T.Raycaster(eye,n.negate(),0,1.4).intersectObject(mesh)[0];
-        assert(hit&&m.tile[hit.face.a]===IRON_SASH&&Math.abs(hit.distance-1.3)<.003,'bricked up shop '+id);
+        if(hi.y-lo.y<2.15||Math.hypot(hi.x-lo.x,hi.z-lo.z)<(id===425416184?3.45:1.2))continue;
+        // Aim through each light, avoiding the centre mullion at 330.
+        const cols=m.uv[2*i+2],inward=n.clone().negate();
+        assert(Number.isInteger(cols)&&cols>0);
+        for(let col=0;col<cols;col++){
+          const eye=lo.clone().lerp(hi,(col+.5)/cols).addScaledVector(n,1.3);
+          eye.y=hi.y-.7;
+          const hit=new T.Raycaster(eye,inward,0,1.4).intersectObject(mesh)[0];
+          assert(hit&&m.tile[hit.face.a]===IRON_SASH&&Math.abs(hit.distance-1.3)<.003,'bricked up shop '+id);
+        }
         clear++;
         i+=3
       }
-      assert.equal(clear,doors,'missing recessed shop '+id)
+      assert.equal(clear,windows,'missing recessed shop '+id)
     }
     mesh.geometry.dispose();mesh.material.dispose()
   }
