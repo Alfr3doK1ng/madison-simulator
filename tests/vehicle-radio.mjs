@@ -141,6 +141,9 @@ try{
   await key('Enter');await mode('hotdog');await playing('lake');
   await page.waitForFunction(()=>!tour.audio.hotdog.source);
   await page.setViewportSize({width:390,height:844});
+  const stick=await page.locator('#stick').boundingBox();
+  const radio=await button.boundingBox();
+  assert(radio.y+radio.height<=stick.y,'radio covers the touch joystick');
   await button.tap();await panel.waitFor();
   await power.tap();await paused();
   await page.waitForFunction(()=>!!tour.audio.hotdog.source);

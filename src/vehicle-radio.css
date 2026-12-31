@@ -70,15 +70,17 @@
   #hud:has(#radio-button:not([hidden])){--run-clearance:calc(var(--atlas-diameter) + 87px)}
 }
 @media(max-width:665px),(pointer:coarse){
-  #radio-button{bottom:calc(var(--btm) + 130px);padding:0 12px;font-size:13px}
+  /* Follow the thumb-zone offset used by #stick on phones and tablets. */
+  #hud{--radio-lift:calc(var(--stick-y) + 133px)}
+  #radio-button{bottom:calc(var(--btm) + var(--radio-lift));padding:0 12px;font-size:13px}
   #radio-button kbd{display:none}
-  #radio-panel{bottom:calc(var(--btm) + 184px);max-height:calc(100% - var(--top) - var(--btm) - 196px)}
-  #hud:has(#radio-button:not([hidden])){--run-clearance:184px}
+  #radio-panel{bottom:calc(var(--btm) + var(--radio-lift) + 54px);max-height:calc(100% - var(--top) - var(--btm) - var(--radio-lift) - 66px)}
+  #hud:has(#radio-button:not([hidden])){--run-clearance:calc(var(--radio-lift) + 54px)}
   #radio-panel button{height:40px;min-width:40px}
 }
 @media(max-width:665px){
-  #radio-button{bottom:calc(var(--btm) + 115px)}
-  #radio-panel{bottom:calc(var(--btm) + 169px)}
+  #hud{--radio-lift:calc(var(--stick-y) + 115px)}
+  body:has(#radio-button:not([hidden])) #toast{bottom:calc(var(--btm) + var(--stick-y) + 169px)}
 }
 @media(max-width:665px) and (min-height:770px){
   body:has(#radio-panel:not([hidden])) #toast{top:calc(var(--top) + 204px);bottom:auto}
